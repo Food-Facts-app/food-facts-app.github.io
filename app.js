@@ -631,6 +631,7 @@ function render() {
   }).join('');
 
   renderWeight();
+  if (state.tab && state.tab !== 'today') renderTab();
 
   // footer
   $('#foot').textContent = state.mode === 'loading' ? 'Loading your log…'
@@ -718,11 +719,11 @@ function renderDates() {
     const kc = totals(dayEntries(x)).kcal, dx = dateOf(x);
     html.push(`<button class="ds${x === tk ? ' today' : ''}" data-act="selDay" data-d="${x}"${x === k ? ' aria-current="date"' : ''} aria-label="${esc(dayLabel(x))}${kc ? ', ' + fmt(kc) + ' kcal' : ''}"><small>${dx.toLocaleDateString('en-GB', { weekday: 'short' }).slice(0, 3)}</small><b>${dx.getDate()}</b><i class="${kc ? (kc > goal * 1.05 ? 'over' : 'on') : ''}"></i></button>`);
   }
-  const strip = $('#dateStrip'); strip.innerHTML = html.join('');
+  const strip = $('#dateStrip'), keepX = strip.scrollLeft; strip.innerHTML = html.join(''); strip.scrollLeft = keepX;
   if (lastStripSel !== k) {
     const first = lastStripSel === null; lastStripSel = k;
     const sel = strip.querySelector('[aria-current]');
-    if (sel) requestAnimationFrame(() => strip.scrollTo({ left: sel.offsetLeft - strip.clientWidth / 2 + sel.offsetWidth / 2, behavior: first || reduceMotion ? 'auto' : 'smooth' }));
+    if (sel) { const left = sel.offsetLeft - strip.clientWidth / 2 + sel.offsetWidth / 2; if (first || reduceMotion) strip.scrollLeft = left; else strip.scrollTo({ left, behavior: 'smooth' }); if (first) setTimeout(() => { if (strip.scrollLeft < 1 && left > 1) strip.scrollLeft = left; }, 300); }
   }
 }
 
@@ -798,6 +799,131 @@ function weightInsights() {
 }
 const INS_BADGE = { great: 'On track', early: 'Too early to tell', slow: 'Slower than planned', off: 'Off track', fast: 'Faster than planned' };
 
+/* ---------- tabs: Today · History · Account · Settings ---------- */
+const WEB = typeof aiReady === 'function';
+const TABS = ['today', 'history', 'account', 'settings'];
+state.tab = 'today'; state.histQ = '';
+const ICON = {
+  photo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8a2 2 0 0 1 2-2h2l1.5-2h7L17 6h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="4"/></svg>',
+  barcode: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 5v14M7 5v14M10 5v14M14 5v14M16 5v14M20 5v14"/></svg>',
+  type: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>',
+  quick: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+  copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>',
+  library: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/></svg>',
+  person: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>'
+};
+function showTab(t) {
+  if (!TABS.includes(t)) t = 'today';
+  state.tab = t;
+  TABS.forEach(x => { $('#view-' + x).hidden = x !== t; });
+  document.querySelectorAll('.tabbar .tab[data-t]').forEach(b => { if (b.dataset.t === t) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+  renderTab();
+  window.scrollTo(0, 0);
+}
+function renderTab() {
+  if (state.tab === 'history') renderHistory();
+  else if (state.tab === 'account') renderAccount();
+  else if (state.tab === 'settings') renderSettings();
+}
+const grow = (act, label, value, extra) => `<button class="grow${extra && extra.cls ? ' ' + extra.cls : ''}" data-act="${act}"${extra && extra.data ? ' ' + extra.data : ''}><span class="gl">${label}</span>${value != null && value !== '' ? `<span class="gv">${value}</span>` : ''}<span class="chev" aria-hidden="true"></span></button>`;
+function loggedDays() { return Object.keys(state.days).filter(k => dayEntries(k).length); }
+
+function renderHistory() {
+  const tk = todayKey(), goal = goals().kcal, q = (state.histQ || '').trim().toLowerCase();
+  const avgOver = n => { const v = []; for (let i = 0; i < n; i++) { const t = totals(dayEntries(shiftKey(tk, -i))).kcal; if (t > 0) v.push(t); } return v.length ? { avg: v.reduce((a, b) => a + b, 0) / v.length, n: v.length } : null; };
+  const s7 = avgOver(7), s30 = avgOver(30), days = loggedDays(), foods = days.reduce((a, k) => a + dayEntries(k).length, 0);
+  $('#histStats').innerHTML = `
+    <div><b class="num">${s7 ? fmt(s7.avg) : '—'}</b><small>7-day average kcal${s7 ? ` · ${s7.n}/7 days` : ''}</small></div>
+    <div><b class="num">${s30 ? fmt(s30.avg) : '—'}</b><small>30-day average kcal${s30 ? ` · ${s30.n}/30 days` : ''}</small></div>
+    <div><b class="num">${fmt(days.length)}</b><small>days logged</small></div>
+    <div><b class="num">${fmt(foods)}</b><small>foods logged · goal ${fmt(goal)} kcal</small></div>`;
+  const list = $('#histList');
+  if (q) {
+    const hits = [];
+    Object.keys(state.days).sort().reverse().forEach(k => dayEntries(k).forEach(e => { if (String(e.name || '').toLowerCase().includes(q)) hits.push({ k, e }); }));
+    list.innerHTML = hits.length ? `<div class="group">${hits.slice(0, 80).map(({ k, e }) => `<button class="grow" data-act="openDay" data-d="${k}"><span class="gl">${esc(e.name)}<small class="gsub">${esc(dayLabel(k))} · ${mealLabel(e.meal || 'snack')}</small></span><span class="gv num">${fmt(e.kcal)} kcal</span><span class="chev" aria-hidden="true"></span></button>`).join('')}</div>`
+      : `<div class="empty"><strong>No matches</strong>Nothing you’ve logged is called “${esc(state.histQ.trim())}”.</div>`;
+    return;
+  }
+  const keys = Object.keys(state.days).filter(k => k <= tk && (dayEntries(k).length || num(state.days[k] && state.days[k].weight))).sort().reverse().slice(0, 120);
+  if (!keys.length) { list.innerHTML = '<div class="empty"><strong>No history yet</strong>Days you log food or weight on will appear here, newest first.</div>'; return; }
+  let html = '', month = '';
+  keys.forEach(k => {
+    const d = dateOf(k), m = d.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+    if (m !== month) { if (month) html += '</div>'; month = m; html += `<p class="faq-h">${esc(m.toUpperCase())}</p><div class="group">`; }
+    const es = dayEntries(k), t = totals(es), w = num(state.days[k] && state.days[k].weight), pct = Math.min(100, t.kcal / goal * 100), over = t.kcal > goal * 1.05;
+    html += `<button class="grow hday" data-act="openDay" data-d="${k}">
+      <span class="dd"><small>${d.toLocaleDateString('en-GB', { weekday: 'short' })}</small><b class="num">${d.getDate()}</b></span>
+      <span class="gl">${es.length ? `<span class="num">${fmt(t.kcal)} kcal</span>${k === tk ? ' <small class="today-tag">Today</small>' : ''}<span class="hbar"><i class="${over ? 'over' : ''}" style="width:${pct.toFixed(1)}%"></i></span>` : '<span class="muted-t">No food logged</span>'}
+        <small class="gsub num">${es.length ? `${es.length} food${es.length > 1 ? 's' : ''} · P ${fmt(t.p)} · C ${fmt(t.c)} · F ${fmt(t.f)}` : ''}${w ? `${es.length ? ' · ' : ''}${w.toFixed(1)} kg` : ''}</small></span>
+      <span class="chev" aria-hidden="true"></span></button>`;
+  });
+  list.innerHTML = html + '</div>';
+}
+
+function renderAccount() {
+  const pf = state.settings.profile || {}, G = goals(), name = (state.settings.name || '').trim();
+  const initials = name ? name.split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase() : '';
+  const days = loggedDays(), foods = days.reduce((a, k) => a + dayEntries(k).length, 0);
+  const wk = Object.keys(state.days).filter(k => num(state.days[k] && state.days[k].weight)).sort();
+  const wChange = wk.length >= 2 ? num(state.days[wk[wk.length - 1]].weight) - num(state.days[wk[0]].weight) : null;
+  const lw = latestWeight(), has = pf.age && pf.height;
+  const rate = (RATES.find(r => r[0] === Number(pf.rate || 0)) || RATES[3])[1];
+  $('#acctBody').innerHTML = `
+    <div class="acct-head">
+      <button class="avatar" data-act="editName" aria-label="Edit your name">${initials ? esc(initials) : ICON.person}</button>
+      <div class="acct-name">${name ? esc(name) : 'Your account'}</div>
+      <button class="ghost" data-act="editName">${name ? 'Edit name' : 'Add your name'}</button>
+      <div class="acct-stats">
+        <div><b class="num">${fmt(days.length)}</b><small>days logged</small></div>
+        <div><b class="num">${fmt(foods)}</b><small>foods logged</small></div>
+        <div><b class="num">${wChange == null ? '—' : (wChange > 0 ? '+' : wChange < 0 ? '−' : '') + Math.abs(wChange).toFixed(1)}</b><small>kg since first weigh-in</small></div>
+      </div>
+    </div>
+    <p class="faq-h">ABOUT YOU</p>
+    <div class="group">
+      ${has ? grow('profile', 'Sex', pf.sex === 'male' ? 'Male' : 'Female') + grow('profile', 'Age', fmt(pf.age) + ' yrs') + grow('profile', 'Height', fmt(pf.height) + ' cm')
+        + grow('profile', 'Weight now', lw ? lw.w.toFixed(1) + ' kg' : '—') + grow('profile', 'Activity', esc(actShort(pf.activity))) + grow('profile', 'Goal', esc(rate))
+        : grow('profile', 'Set up your profile', 'Height, weight, activity')}
+    </div>
+    <p class="faq-h">DAILY GOALS</p>
+    <div class="group">
+      ${grow('settings', 'Calories', fmt(G.kcal) + ' kcal')}${grow('settings', 'Protein', fmt(G.p) + ' g')}${grow('settings', 'Carbs', fmt(G.c) + ' g')}${grow('settings', 'Fat', fmt(G.f) + ' g')}
+    </div>
+    <p class="faq-h">WEIGHT</p>
+    <div class="group">
+      ${grow('insights', 'Weight insights', '')}${grow('logWeightToday', 'Log today’s weight', lw && lw.k === todayKey() ? lw.w.toFixed(1) + ' kg' : '')}
+    </div>
+    ${WEB ? `<p class="faq-h">AI</p><div class="group">${grow('connect', 'AI connection', aiReady() ? esc(PROVIDERS[ai.provider].name) : 'Not connected')}</div>` : ''}`;
+}
+
+function themePref() { try { return localStorage.getItem('platecount.theme') || 'system'; } catch (e) { return 'system'; } }
+const HOST_THEME = document.documentElement.getAttribute('data-theme');
+function applyTheme(p) {
+  const root = document.documentElement;
+  if (p === 'light' || p === 'dark') root.setAttribute('data-theme', p);
+  else if (HOST_THEME) root.setAttribute('data-theme', HOST_THEME); else root.removeAttribute('data-theme');
+}
+function renderSettings() {
+  const p = themePref();
+  $('#setBody').innerHTML = `
+    <p class="faq-h">APPEARANCE</p>
+    <div class="seg three-seg" role="group" aria-label="Appearance">
+      ${[['system', 'Automatic'], ['light', 'Light'], ['dark', 'Dark']].map(([v, l]) => `<button data-act="theme" data-v="${v}" aria-pressed="${p === v}">${l}</button>`).join('')}
+    </div>
+    <p class="faq-h">TRACKING</p>
+    <div class="group">
+      ${grow('settings', 'Daily goals', fmt(goals().kcal) + ' kcal')}${grow('profile', 'About you', '')}
+    </div>
+    ${WEB ? `<p class="faq-h">AI</p><div class="group">${grow('connect', 'AI connection', aiReady() ? esc(PROVIDERS[ai.provider].name) : 'Not connected')}</div>` : ''}
+    ${WEB ? `<p class="faq-h">DATA</p><div class="group">${grow('data', 'Backup & data', 'Download, restore, erase')}</div>` : ''}
+    <p class="faq-h">HELP</p>
+    <div class="group">
+      ${grow('help', 'How to use & FAQ', '')}
+      ${WEB ? '<a class="grow" href="privacy.html"><span class="gl">Privacy</span><span class="chev" aria-hidden="true"></span></a>' : ''}
+    </div>`;
+}
+
 /* ---------- sheets ---------- */
 let sheet = null;
 function openSheet(s) {
@@ -852,6 +978,28 @@ function productCalc(s) {
 }
 
 const SHEETS = {
+  add: () => {
+    const opt = (inner, color, title, sub) => `<span class="ai-ic" style="background:${color}">${inner}</span><span class="gl">${title}<small class="gsub">${sub}</small></span><span class="chev" aria-hidden="true"></span>`;
+    const photo = WEB
+      ? `<button class="grow" data-act="mealCam">${opt(ICON.photo, 'linear-gradient(150deg,#FF8A3D,#E8590C)', 'Photo of meal', 'AI estimates every food on the plate')}</button>`
+      : `<label class="grow">${opt(ICON.photo, 'linear-gradient(150deg,#FF8A3D,#E8590C)', 'Photo of meal', 'Claude estimates every food on the plate')}<input type="file" accept="image/*" capture="environment" data-file="meal" id="add-photo" class="grow-file"></label>
+         <label class="grow">${opt(ICON.library, '#E8590C', 'Meal from your photos', 'Use a picture you already took')}<input type="file" accept="image/*" data-file="meal" id="add-lib" class="grow-file"></label>`;
+    const bar = WEB
+      ? `<button class="grow" data-act="scan">${opt(ICON.barcode, '#6741D9', 'Barcode', 'Live scanner, packaged food')}</button>`
+      : `<label class="grow">${opt(ICON.barcode, '#6741D9', 'Barcode', 'Photo of the code')}<input type="file" accept="image/*" capture="environment" data-file="barcode" id="add-bar" class="grow-file"></label>`;
+    return `<h2 id="sheetTitle">Add food</h2>
+    <div class="group in-sheet">
+      ${photo}${bar}
+      <button class="grow" data-act="describe">${opt(ICON.type, '#0B9A6F', 'Type it', 'Describe what you ate')}</button>
+      <button class="grow" data-act="quick">${opt(ICON.quick, '#C98F00', 'Quick calories', 'When you know the number')}</button>
+      <button class="grow" data-act="copy">${opt(ICON.copy, '#3A86FF', 'Copy a meal', 'Repeat a meal from the last week')}</button>
+    </div>
+    <div class="sheet-foot"><button class="btn" data-act="close">Cancel</button></div>`;
+  },
+  name: s => `<h2 id="sheetTitle">Your name</h2><p>Shown on your Account page. It stays on this ${WEB ? 'phone' : 'account'}.</p>
+    <div class="stack"><label class="sr" for="nm-name">Name</label><input class="in" id="nm-name" data-f="name" maxlength="40" autocomplete="given-name" data-autofocus value="${esc(s.name || '')}" placeholder="Your name"></div>
+    <div class="sheet-foot"><button class="btn" data-act="close">Cancel</button><button class="btn primary" data-act="saveName">Save</button></div>`,
+
   insights: s => {
     if (!s.d) {
       const n = Object.keys(state.days).filter(k => num(state.days[k] && state.days[k].weight) && k >= shiftKey(todayKey(), -89)).length;
@@ -1212,6 +1360,14 @@ function addWithUndo(list, msg) {
 const cloneEntry = (e, meal) => ({ ...e, id: uid(), t: Date.now(), meal: meal || e.meal || 'snack' });
 
 const ACT = {
+  tab(b) { closeSheet(); showTab(b.dataset.t); },
+  addMenu() { openSheet({ type: 'add' }); },
+  openDay(b) { state.selected = b.dataset.d; showTab('today'); render(); },
+  editName() { openSheet({ type: 'name', name: state.settings.name || '' }); },
+  saveName() { state.settings = { ...state.settings, name: String(sheet.name || '').trim().slice(0, 40) }; saveSettings(); closeSheet(); renderTab(); toast('Name saved'); },
+  logWeightToday() { state.selected = todayKey(); render(); ACT.logWeight(); },
+  theme(b) { const v = b.dataset.v; try { localStorage.setItem('platecount.theme', v); } catch (e) {} applyTheme(v); renderSettings(); },
+
   insights() { openSheet({ type: 'insights', d: weightInsights() }); },
   async insightsAI() {
     const s = sheet; if (!s || s.type !== 'insights') return;
@@ -1593,6 +1749,9 @@ function pickChoice(b, key, v) {
 
 document.addEventListener('touchstart', () => {}, { passive: true });
 
+applyTheme(themePref());
+$('#histSearch').addEventListener('input', e => { state.histQ = e.target.value; renderHistory(); });
+
 render();
 renderAI();
 initStore();
@@ -1603,7 +1762,7 @@ initStore();
   else if (!handled) maybeAskProfile(500);
 })();
 /* ---------- updates: pick up new versions without the user doing anything ---------- */
-const APP_VERSION = '10';
+const APP_VERSION = '11';
 $('#appVer').textContent = 'Version ' + APP_VERSION;
 if ('serviceWorker' in navigator) {
   const hadController = !!navigator.serviceWorker.controller;

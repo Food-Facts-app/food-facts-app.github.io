@@ -600,6 +600,65 @@ button:disabled:active{transform:none}
 .w-when{font-style:normal;color:var(--muted);font-size:12.5px;font-weight:600;margin-left:8px}
 .w-sel{margin:10px 0 0;font-size:13.5px;color:var(--muted)}
 .w-sel b{color:var(--ink)}
+
+/* ---------- bottom tab bar + History / Account / Settings ---------- */
+.view{display:flex;flex-direction:column;gap:18px}
+.view-title{font-family:var(--font-display);font-size:32px;font-weight:800;letter-spacing:-.03em;margin:2px 0 0;line-height:1.1}
+.app{padding-bottom:calc(104px + env(safe-area-inset-bottom,0px))}
+.toast{bottom:calc(92px + env(safe-area-inset-bottom,0px))}
+.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:40;display:flex;justify-content:center;align-items:flex-end;gap:2px;
+  padding:7px max(10px,env(safe-area-inset-right,0px)) calc(7px + env(safe-area-inset-bottom,0px)) max(10px,env(safe-area-inset-left,0px));
+  background:color-mix(in srgb,var(--bg) 72%,transparent);-webkit-backdrop-filter:blur(26px) saturate(180%);backdrop-filter:blur(26px) saturate(180%);border-top:1px solid var(--hairline)}
+.tab{flex:1;max-width:100px;display:flex;flex-direction:column;align-items:center;gap:3px;background:none;border:0;color:var(--muted);font-size:10.5px;font-weight:600;padding:4px 0 2px;letter-spacing:.01em}
+.tab svg{width:25px;height:25px;transition:transform .45s var(--spring),color .2s}
+.tab[aria-current="page"]{color:var(--ink)}
+.tab[aria-current="page"] svg{color:var(--ring-b);transform:translateY(-1px) scale(1.06)}
+.tab.add{align-self:center}
+.tab.add .plus{width:50px;height:36px;border-radius:13px;display:grid;place-items:center;color:#fff;background:linear-gradient(150deg,#FF8A3D,#E8590C);box-shadow:0 6px 16px rgba(232,89,12,.32),inset 0 1px 0 rgba(255,255,255,.35)}
+.tab.add .plus svg{width:22px;height:22px;color:#fff}
+@media (prefers-reduced-transparency: reduce){.tabbar{background:var(--bg);-webkit-backdrop-filter:none;backdrop-filter:none}}
+
+.group{background:var(--glass);border:1px solid var(--glass-edge);border-radius:20px;overflow:hidden;box-shadow:var(--shadow);-webkit-backdrop-filter:blur(24px) saturate(170%);backdrop-filter:blur(24px) saturate(170%)}
+.sheet .group,.group.in-sheet{background:var(--card-in-sheet);border:1px solid var(--hairline);box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;margin-bottom:14px}
+.view .faq-h{margin:6px 4px -10px}
+.grow{position:relative;display:flex;align-items:center;gap:12px;width:100%;min-height:50px;padding:12px 16px;border:0;background:none;text-align:left;color:var(--ink);font-size:15px;text-decoration:none}
+.grow+.grow::before{content:"";position:absolute;top:0;left:16px;right:0;height:1px;background:var(--hairline)}
+.grow .ai-ic+.gl{font-weight:600}
+.grow .gl{flex:1;min-width:0;font-weight:500;display:flex;flex-direction:column}
+.grow .gsub{display:block;color:var(--muted);font-size:12.5px;font-weight:500;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.grow .gv{color:var(--muted);font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:55%}
+.grow .chev{width:7px;height:7px;border-right:2px solid var(--muted);border-top:2px solid var(--muted);transform:rotate(45deg);flex:none;opacity:.55;margin-left:2px}
+.grow:hover{background:var(--fill)}
+.grow .ai-ic{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;flex:none;color:#fff}
+.grow .ai-ic svg{width:20px;height:20px}
+.grow-file{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+label.grow{cursor:pointer}
+
+.acct-head{display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;padding:6px 0 0}
+.avatar{width:88px;height:88px;border-radius:50%;display:grid;place-items:center;font-size:32px;font-weight:800;letter-spacing:-.02em;color:#fff;border:3px solid var(--glass-edge);
+  background:linear-gradient(150deg,#FF8A3D,#E8590C);box-shadow:0 12px 28px rgba(232,89,12,.3),inset 0 1px 0 rgba(255,255,255,.35)}
+.avatar svg{width:42px;height:42px}
+.acct-name{font-family:var(--font-display);font-size:24px;font-weight:800;letter-spacing:-.025em}
+.acct-stats,.hist-stats{display:grid;gap:8px;width:100%}
+.acct-stats{grid-template-columns:repeat(3,1fr);margin-top:6px}
+.hist-stats{grid-template-columns:repeat(2,1fr)}
+.acct-stats div,.hist-stats div{background:var(--glass);border:1px solid var(--glass-edge);border-radius:18px;padding:12px;text-align:left;box-shadow:var(--shadow);-webkit-backdrop-filter:blur(24px) saturate(170%);backdrop-filter:blur(24px) saturate(170%)}
+.acct-stats b,.hist-stats b{display:block;font-size:21px;font-weight:700;letter-spacing:-.02em}
+.acct-stats small,.hist-stats small{color:var(--muted);font-size:12px;line-height:1.3;display:block;margin-top:2px}
+.search .in{background:var(--glass);border:1px solid var(--glass-edge);border-radius:14px;padding:12px 14px;-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px)}
+.hday{align-items:center}
+.hday .dd{width:40px;flex:none;text-align:center;display:flex;flex-direction:column}
+.hday .dd small{font-size:11px;color:var(--muted);font-weight:600}
+.hday .dd b{font-size:20px;font-weight:700;letter-spacing:-.02em}
+.hday+.hday::before{left:68px}
+.hbar{display:block;height:5px;border-radius:9px;background:var(--track);overflow:hidden;margin:6px 0 1px}
+.hbar i{display:block;height:100%;border-radius:9px;background:linear-gradient(90deg,var(--ring-a),var(--ring-b))}
+.hbar i.over{background:var(--over)}
+.muted-t{color:var(--muted)}
+.today-tag{font-size:11px;font-weight:700;color:var(--ring-b);margin-left:6px}
+.seg.three-seg{grid-template-columns:repeat(3,1fr);margin:0}
+.view .seg{background:var(--glass);border:1px solid var(--glass-edge)}
+.set-foot{display:flex;flex-direction:column;gap:6px;align-items:center;margin-top:6px}
 </style>
 </head>
 <body>
@@ -609,6 +668,7 @@ button:disabled:active{transform:none}
     <div class="brand">Plate<b>·</b>Count</div>
     <div class="top-btns"><button class="ghost" data-act="connect" id="aiBtn"><span class="ai-dot" id="aiDot"></span><span id="aiName">AI</span></button><button class="ghost" data-act="settings" id="goalBtn">Goal 2,000</button><button class="ghost icon-round" data-act="help" aria-label="How to use and FAQ">?</button></div>
   </header>
+  <div id="view-today" class="view">
 
   <nav class="daynav" aria-label="Day">
     <div class="day-head">
@@ -676,9 +736,31 @@ button:disabled:active{transform:none}
     <div id="wSuggest"></div>
   </section>
 
-  <p class="foot" id="foot">Loading your log…</p>
-  <div class="foot-links"><button data-act="data">Backup &amp; data</button><a href="privacy.html">Privacy</a><span id="appVer"></span></div>
+  </div>
+  <div id="view-history" class="view" hidden>
+    <h1 class="view-title">History</h1>
+    <div class="hist-stats" id="histStats"></div>
+    <div class="search"><label class="sr" for="histSearch">Search foods</label><input class="in" id="histSearch" type="search" autocomplete="off" placeholder="Search foods you’ve logged"></div>
+    <div id="histList" class="view" style="gap:18px"></div>
+  </div>
+  <div id="view-account" class="view" hidden>
+    <h1 class="view-title">Account</h1>
+    <div id="acctBody" class="view"></div>
+  </div>
+  <div id="view-settings" class="view" hidden>
+    <h1 class="view-title">Settings</h1>
+    <div id="setBody" class="view"></div>
+    <div class="set-foot"><p class="foot" id="foot">Loading your log…</p>
+    <p class="foot">Plate Count · <span id="appVer"></span></p></div>
+  </div>
 </main>
+<nav class="tabbar" aria-label="Sections">
+  <button class="tab" data-act="tab" data-t="today" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Today</span></button>
+  <button class="tab" data-act="tab" data-t="history"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>History</span></button>
+  <button class="tab add" data-act="addMenu" aria-label="Add food"><span class="plus"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span></button>
+  <button class="tab" data-act="tab" data-t="account"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span>Account</span></button>
+  <button class="tab" data-act="tab" data-t="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>Settings</span></button>
+</nav>
 
 <div class="sheet-wrap" id="sheetWrap" hidden>
   <div class="sheet-bg" data-act="close"></div>
@@ -719,6 +801,6 @@ button:disabled:active{transform:none}
 <div class="toast" id="toast" role="status" hidden><span id="toastMsg"></span><button id="toastUndo" hidden>Undo</button></div>
 
 <script src="vendor/zxing.min.js" defer></script>
-<script src="app.js?v=10" defer></script>
+<script src="app.js?v=11" defer></script>
 </body>
 </html>

@@ -1,7 +1,7 @@
 // Offline support: keeps the app's own files so it opens without a connection.
 // AI requests and food lookups always go to the network and are never cached.
-const CACHE = 'plate-count-v10';
-const SHELL = ['./', 'index.html', 'app.js?v=10', 'vendor/zxing.min.js', 'manifest.webmanifest', 'privacy.html',
+const CACHE = 'plate-count-v11';
+const SHELL = ['./', 'index.html', 'app.js?v=11', 'vendor/zxing.min.js', 'manifest.webmanifest', 'privacy.html',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
