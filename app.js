@@ -1,11 +1,14 @@
 (() => {
 'use strict';
+const I18N = window.PC_I18N || { lang: 'en', locale: 'en-GB', langs: { en: 'English' }, englishName: 'English', setLang() {}, t: s => s };
+const LOC = I18N.locale;
+const langLine = () => I18N.lang !== 'en' ? '\n\nWrite every food name, note, assumption, headline and point in ' + I18N.englishName + '.' : '';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const num = (v, d = 0) => { const n = Number(v); return Number.isFinite(n) && n >= 0 ? n : d; };
 const parseNum = v => { const n = parseFloat(String(v).replace(',', '.')); return Number.isFinite(n) && n >= 0 ? n : 0; };
 const r1 = n => Math.round(n * 10) / 10;
-const fmt = n => Math.round(n).toLocaleString('en-US');
+const fmt = n => Math.round(n).toLocaleString(LOC);
 const fmtIn = n => (n ? String(r1(n)) : '');
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const keyOf = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -145,6 +148,7 @@ const CALL = {
   }
 };
 async function askJSON(prompt, image) {
+  prompt += langLine();
   if (!aiReady()) throw new AIError('not_connected');
   aiCtl = new AbortController();
   const signal = aiCtl.signal;
@@ -437,7 +441,7 @@ function parseLoose(t) {
 }
 function otherPrompt(s) {
   const base = s.kind === 'photo' ? PLATE_PROMPT((s.hint || '').trim()).replace('The image is a photo', 'The attached image is a photo') : TEXT_PROMPT((s.text || '').trim());
-  return base + '\n\nPut the JSON in one code block and write nothing else.';
+  return base + langLine() + '\n\nPut the JSON in one code block and write nothing else.';
 }
 
 /* ---------- goals: Mifflin-St Jeor + weight trend ---------- */
@@ -489,9 +493,11 @@ async function prepImage(file, max) {
     const c = document.createElement('canvas'); c.width = Math.round(w * s); c.height = Math.round(h * s);
     c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
     const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.86));
-    return { canvas: c, blob: blob || file, url: URL.createObjectURL(blob || file) };
+    if (!blob) throw new Error('Could not read that photo.');
+    return { canvas: c, blob, url: URL.createObjectURL(blob) };
   } catch (e) {
-    return { canvas: null, blob: file, url: URL.createObjectURL(file) };
+    // Never fall back to the original file: it may carry location and device details.
+    throw new Error('Could not read that photo.');
   }
 }
 function variant(src, scale, rot) {
@@ -530,7 +536,7 @@ function dayLabel(k) {
   const t = todayKey();
   if (k === t) return 'Today';
   if (k === shiftKey(t, -1)) return 'Yesterday';
-  return dateOf(k).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+  return dateOf(k).toLocaleDateString(LOC, { weekday: 'short', day: 'numeric', month: 'short' });
 }
 const SRC_ICON = {
   photo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 8a2 2 0 0 1 2-2h2l1.5-2h7L17 6h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="4"/></svg>',
@@ -626,7 +632,7 @@ function render() {
   $('#weekAvg').textContent = logged.length ? `avg ${fmt(logged.reduce((a, b) => a + b, 0) / logged.length)} kcal` : '';
   $('#bars').innerHTML = `<div class="goal-line" style="bottom:calc(${(goal / max * 100).toFixed(1)}% * (96 - 20) / 96 + 20px)" aria-hidden="true"></div>` + keys.map((x, i) => {
     const v = vals[i], h = v ? Math.max(4, v / max * 76) : 3;
-    const lab = dateOf(x).toLocaleDateString('en-GB', { weekday: 'short' }).slice(0, 2);
+    const lab = dateOf(x).toLocaleDateString(LOC, { weekday: 'short' }).slice(0, 2);
     return `<button class="bar-b ${x === k ? 'sel' : ''}" data-act="selDay" data-d="${x}" aria-label="${esc(dayLabel(x))}: ${fmt(v)} kcal"><i class="${!v ? 'zero' : v > goal ? 'over' : ''}" style="height:${h.toFixed(1)}px"></i><span>${lab}</span></button>`;
   }).join('');
 
@@ -645,7 +651,7 @@ function renderWeight() {
   $('#wNow').innerHTML = `<strong>${last ? last.w.toFixed(1) : '—'}</strong><span>kg</span>${last ? `<em class="w-when">latest · ${last.k === tk ? 'today' : esc(dayLabel(last.k))}</em>` : ''}`;
   const sel = state.selected, selW = num(state.days[sel] && state.days[sel].weight), wSel = $('#wSel');
   const logBtn = document.querySelector('.wcard [data-act="logWeight"]');
-  if (logBtn) logBtn.textContent = sel === tk ? 'Log weight' : 'Log for ' + dateOf(sel).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  if (logBtn) logBtn.textContent = sel === tk ? 'Log weight' : 'Log for ' + dateOf(sel).toLocaleDateString(LOC, { day: 'numeric', month: 'short' });
   if (sel !== tk) { wSel.hidden = false; wSel.innerHTML = selW ? `${esc(dayLabel(sel))}: <b>${selW.toFixed(1)} kg</b>` : `No weight logged for ${esc(dayLabel(sel))}.`; }
   else wSel.hidden = true;
   const ins = pts.length >= 2 ? weightInsights() : null;
@@ -708,8 +714,8 @@ function maybeAskProfile(delay) {
 let lastStripSel = null;
 function renderDates() {
   const k = state.selected, tk = todayKey(), goal = num(state.settings.goal, 2000) || 2000, d = dateOf(k);
-  $('#dayTitle').textContent = k === tk ? 'Today' : k === shiftKey(tk, -1) ? 'Yesterday' : d.toLocaleDateString('en-GB', { weekday: 'long' });
-  $('#daySub').textContent = d.toLocaleDateString('en-GB', { weekday: k === tk || k === shiftKey(tk, -1) ? 'long' : undefined, day: 'numeric', month: 'long', year: d.getFullYear() !== new Date().getFullYear() ? 'numeric' : undefined });
+  $('#dayTitle').textContent = k === tk ? 'Today' : k === shiftKey(tk, -1) ? 'Yesterday' : d.toLocaleDateString(LOC, { weekday: 'long' });
+  $('#daySub').textContent = d.toLocaleDateString(LOC, { weekday: k === tk || k === shiftKey(tk, -1) ? 'long' : undefined, day: 'numeric', month: 'long', year: d.getFullYear() !== new Date().getFullYear() ? 'numeric' : undefined });
   $('#todayBtn').hidden = k === tk;
   const pick = $('#datePick'); pick.max = tk; if (pick.value !== k) pick.value = k;
   let start = shiftKey(tk, -27), end = tk;
@@ -717,7 +723,7 @@ function renderDates() {
   const html = [];
   for (let x = start; x <= end; x = shiftKey(x, 1)) {
     const kc = totals(dayEntries(x)).kcal, dx = dateOf(x);
-    html.push(`<button class="ds${x === tk ? ' today' : ''}" data-act="selDay" data-d="${x}"${x === k ? ' aria-current="date"' : ''} aria-label="${esc(dayLabel(x))}${kc ? ', ' + fmt(kc) + ' kcal' : ''}"><small>${dx.toLocaleDateString('en-GB', { weekday: 'short' }).slice(0, 3)}</small><b>${dx.getDate()}</b><i class="${kc ? (kc > goal * 1.05 ? 'over' : 'on') : ''}"></i></button>`);
+    html.push(`<button class="ds${x === tk ? ' today' : ''}" data-act="selDay" data-d="${x}"${x === k ? ' aria-current="date"' : ''} aria-label="${esc(dayLabel(x))}${kc ? ', ' + fmt(kc) + ' kcal' : ''}"><small>${dx.toLocaleDateString(LOC, { weekday: 'short' }).slice(0, 3)}</small><b>${dx.getDate()}</b><i class="${kc ? (kc > goal * 1.05 ? 'over' : 'on') : ''}"></i></button>`);
   }
   const strip = $('#dateStrip'), keepX = strip.scrollLeft; strip.innerHTML = html.join(''); strip.scrollLeft = keepX;
   if (lastStripSel !== k) {
@@ -749,7 +755,7 @@ function weightInsights() {
   else if (aim === 'gain') status = weekly >= 0.8 ? 'fast' : weekly >= 0.1 ? 'great' : weekly > -0.15 ? 'slow' : 'off';
   else status = Math.abs(weekly) <= 0.25 ? 'great' : 'off';
   const kg = v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(1) + ' kg';
-  const day = k => dateOf(k).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  const day = k => dateOf(k).toLocaleDateString(LOC, { day: 'numeric', month: 'short' });
   const up = change > 0, why = [], todo = [];
   let headline;
   if (status === 'great') {
@@ -849,11 +855,11 @@ function renderHistory() {
   if (!keys.length) { list.innerHTML = '<div class="empty"><strong>No history yet</strong>Days you log food or weight on will appear here, newest first.</div>'; return; }
   let html = '', month = '';
   keys.forEach(k => {
-    const d = dateOf(k), m = d.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+    const d = dateOf(k), m = d.toLocaleDateString(LOC, { month: 'long', year: 'numeric' });
     if (m !== month) { if (month) html += '</div>'; month = m; html += `<p class="faq-h">${esc(m.toUpperCase())}</p><div class="group">`; }
     const es = dayEntries(k), t = totals(es), w = num(state.days[k] && state.days[k].weight), pct = Math.min(100, t.kcal / goal * 100), over = t.kcal > goal * 1.05;
     html += `<button class="grow hday" data-act="openDay" data-d="${k}">
-      <span class="dd"><small>${d.toLocaleDateString('en-GB', { weekday: 'short' })}</small><b class="num">${d.getDate()}</b></span>
+      <span class="dd"><small>${d.toLocaleDateString(LOC, { weekday: 'short' })}</small><b class="num">${d.getDate()}</b></span>
       <span class="gl">${es.length ? `<span class="num">${fmt(t.kcal)} kcal</span>${k === tk ? ' <small class="today-tag">Today</small>' : ''}<span class="hbar"><i class="${over ? 'over' : ''}" style="width:${pct.toFixed(1)}%"></i></span>` : '<span class="muted-t">No food logged</span>'}
         <small class="gsub num">${es.length ? `${es.length} food${es.length > 1 ? 's' : ''} · P ${fmt(t.p)} · C ${fmt(t.c)} · F ${fmt(t.f)}` : ''}${w ? `${es.length ? ' · ' : ''}${w.toFixed(1)} kg` : ''}</small></span>
       <span class="chev" aria-hidden="true"></span></button>`;
@@ -862,7 +868,7 @@ function renderHistory() {
 }
 
 function renderAccount() {
-  const pf = state.settings.profile || {}, G = goals(), name = (state.settings.name || '').trim();
+  const pf = state.settings.profile || {}, G = goals(), name = '';
   const initials = name ? name.split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase() : '';
   const days = loggedDays(), foods = days.reduce((a, k) => a + dayEntries(k).length, 0);
   const wk = Object.keys(state.days).filter(k => num(state.days[k] && state.days[k].weight)).sort();
@@ -871,9 +877,9 @@ function renderAccount() {
   const rate = (RATES.find(r => r[0] === Number(pf.rate || 0)) || RATES[3])[1];
   $('#acctBody').innerHTML = `
     <div class="acct-head">
-      <button class="avatar" data-act="editName" aria-label="Edit your name">${initials ? esc(initials) : ICON.person}</button>
-      <div class="acct-name">${name ? esc(name) : 'Your account'}</div>
-      <button class="ghost" data-act="editName">${name ? 'Edit name' : 'Add your name'}</button>
+      <div class="avatar" aria-hidden="true">${ICON.person}</div>
+      <div class="acct-name">Your account</div>
+      <p class="acct-note">No name, email or sign-up. Your log stays ${WEB ? 'on this phone' : 'private to your Claude account'}.</p>
       <div class="acct-stats">
         <div><b class="num">${fmt(days.length)}</b><small>days logged</small></div>
         <div><b class="num">${fmt(foods)}</b><small>foods logged</small></div>
@@ -917,6 +923,10 @@ function renderSettings() {
     </div>
     ${WEB ? `<p class="faq-h">AI</p><div class="group">${grow('connect', 'AI connection', aiReady() ? esc(PROVIDERS[ai.provider].name) : 'Not connected')}</div>` : ''}
     ${WEB ? `<p class="faq-h">DATA</p><div class="group">${grow('data', 'Backup & data', 'Download, restore, erase')}</div>` : ''}
+    <p class="faq-h">LANGUAGE</p>
+    <div class="group">
+      ${Object.keys(I18N.langs).map(c => `<button class="grow" data-act="setLang" data-v="${c}"><span class="gl" data-no-i18n>${I18N.langs[c]}</span>${c === I18N.lang ? '<span class="gv" aria-label="selected">✓</span>' : ''}</button>`).join('')}
+    </div>
     <p class="faq-h">HELP</p>
     <div class="group">
       ${grow('help', 'How to use & FAQ', '')}
@@ -996,9 +1006,6 @@ const SHEETS = {
     </div>
     <div class="sheet-foot"><button class="btn" data-act="close">Cancel</button></div>`;
   },
-  name: s => `<h2 id="sheetTitle">Your name</h2><p>Shown on your Account page. It stays on this ${WEB ? 'phone' : 'account'}.</p>
-    <div class="stack"><label class="sr" for="nm-name">Name</label><input class="in" id="nm-name" data-f="name" maxlength="40" autocomplete="given-name" data-autofocus value="${esc(s.name || '')}" placeholder="Your name"></div>
-    <div class="sheet-foot"><button class="btn" data-act="close">Cancel</button><button class="btn primary" data-act="saveName">Save</button></div>`,
 
   insights: s => {
     if (!s.d) {
@@ -1360,11 +1367,10 @@ function addWithUndo(list, msg) {
 const cloneEntry = (e, meal) => ({ ...e, id: uid(), t: Date.now(), meal: meal || e.meal || 'snack' });
 
 const ACT = {
+  setLang(b) { if (b.dataset.v !== I18N.lang) I18N.setLang(b.dataset.v); },
   tab(b) { closeSheet(); showTab(b.dataset.t); },
   addMenu() { openSheet({ type: 'add' }); },
   openDay(b) { state.selected = b.dataset.d; showTab('today'); render(); },
-  editName() { openSheet({ type: 'name', name: state.settings.name || '' }); },
-  saveName() { state.settings = { ...state.settings, name: String(sheet.name || '').trim().slice(0, 40) }; saveSettings(); closeSheet(); renderTab(); toast('Name saved'); },
   logWeightToday() { state.selected = todayKey(); render(); ACT.logWeight(); },
   theme(b) { const v = b.dataset.v; try { localStorage.setItem('platecount.theme', v); } catch (e) {} applyTheme(v); renderSettings(); },
 
@@ -1374,7 +1380,7 @@ const ACT = {
     const why = aiAvailable(false); if (why) return toast(why);
     s.busy = true; drawSheet();
     const d = s.d, pf = state.settings.profile || {};
-    const payload = { goal: d.aim, targetKgPerWeek: d.rate, dailyCalorieGoal: d.goal, proteinGoal: goals().p, profile: { sex: pf.sex, age: pf.age, heightCm: pf.height, activity: actShort ? actShort(pf.activity) : pf.activity },
+    const payload = { goal: d.aim, targetKgPerWeek: d.rate, dailyCalorieGoal: d.goal, proteinGoal: goals().p, activity: actShort(pf.activity),
       weighIns: d.pts.map(p => ({ date: p.k, kg: p.w })), averageLoggedCalories: Math.round(d.avgK), averageLoggedProtein: Math.round(d.avgP), daysLogged: d.logged, daysInWindow: d.span };
     const prompt = `You are a supportive, evidence-based nutrition coach inside a calorie-tracking app. Here is one person's data from recent weeks: ${JSON.stringify(payload)}
 Explain briefly why their weight changed the way it did and what to do next. If the trend matches their goal, praise them specifically and warmly. Be kind and concrete, never shaming, no medical diagnosis. When changes are fast, explain water-weight fluctuation. Plain language, short sentences.
@@ -1752,6 +1758,8 @@ document.addEventListener('touchstart', () => {}, { passive: true });
 applyTheme(themePref());
 $('#histSearch').addEventListener('input', e => { state.histQ = e.target.value; renderHistory(); });
 
+if (state.settings && 'name' in state.settings) { const { name, ...rest } = state.settings; state.settings = rest; saveSettings(); }
+
 render();
 renderAI();
 initStore();
@@ -1762,7 +1770,7 @@ initStore();
   else if (!handled) maybeAskProfile(500);
 })();
 /* ---------- updates: pick up new versions without the user doing anything ---------- */
-const APP_VERSION = '11';
+const APP_VERSION = '12';
 $('#appVer').textContent = 'Version ' + APP_VERSION;
 if ('serviceWorker' in navigator) {
   const hadController = !!navigator.serviceWorker.controller;
