@@ -643,7 +643,7 @@ function renderWeight() {
   const last = latestWeight();
   $('#wNow').innerHTML = `<strong>${last ? last.w.toFixed(1) : '—'}</strong><span>kg</span>`;
   const ins = pts.length >= 2 ? weightInsights() : null;
-  $('#insBtn').hidden = !ins; if (ins) $('#insDot').className = ins.status;
+  $('#insBtn').hidden = false; $('#insDot').className = ins ? ins.status : 'early';
   const pf = state.settings.profile;
   $('#pfLine').innerHTML = pf && pf.age && pf.height
     ? `<span>${fmt(pf.height)} cm · ${fmt(pf.age)} yrs · ${esc(actShort(pf.activity))}</span><em>Edit</em>`
@@ -847,6 +847,20 @@ function productCalc(s) {
 
 const SHEETS = {
   insights: s => {
+    if (!s.d) {
+      const n = Object.keys(state.days).filter(k => num(state.days[k] && state.days[k].weight) && k >= shiftKey(todayKey(), -29)).length;
+      const hasToday = num(state.days[todayKey()] && state.days[todayKey()].weight);
+      return `<h2 id="sheetTitle">Your weight trend</h2>
+      <span class="badge early">Not enough data yet</span>
+      <p class="ins-head">Insights compare your weight across different days. You have ${n} weigh-in${n === 1 ? '' : 's'} in the last 30 days; one more on another day unlocks them.</p>
+      <p class="faq-h">GOOD TO KNOW</p>
+      <ul class="ins-list todo">
+        <li>Each day keeps one weight. Logging again on the same day replaces it.</li>
+        <li>To add an earlier weigh-in, pick that day in the date strip at the top, then tap Log weight.</li>
+        <li>Weigh 3–4 mornings a week, after the bathroom and before eating, for the clearest trend.</li>
+      </ul>
+      <div class="sheet-foot"><button class="btn" data-act="close">Close</button>${hasToday ? '' : '<button class="btn primary" data-act="logWeight">Log today’s weight</button>'}</div>`;
+    }
     const d = s.d, great = d.status === 'great', who = typeof aiLabel === 'function' ? aiLabel() : 'Claude';
     const per = (d.weekly > 0 ? '+' : d.weekly < 0 ? '−' : '') + Math.abs(d.weekly).toFixed(Math.abs(d.weekly) >= 1 ? 1 : 2) + ' kg';
     return `<h2 id="sheetTitle">Your weight trend</h2>
@@ -1192,7 +1206,7 @@ function addWithUndo(list, msg) {
 const cloneEntry = (e, meal) => ({ ...e, id: uid(), t: Date.now(), meal: meal || e.meal || 'snack' });
 
 const ACT = {
-  insights() { const d = weightInsights(); if (!d) return toast('Log your weight on at least two days to see insights.'); openSheet({ type: 'insights', d }); },
+  insights() { openSheet({ type: 'insights', d: weightInsights() }); },
   async insightsAI() {
     const s = sheet; if (!s || s.type !== 'insights') return;
     const why = aiAvailable(false); if (why) return toast(why);
@@ -1583,7 +1597,7 @@ initStore();
   else if (!handled) maybeAskProfile(500);
 })();
 /* ---------- updates: pick up new versions without the user doing anything ---------- */
-const APP_VERSION = '8';
+const APP_VERSION = '9';
 $('#appVer').textContent = 'Version ' + APP_VERSION;
 if ('serviceWorker' in navigator) {
   const hadController = !!navigator.serviceWorker.controller;
