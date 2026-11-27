@@ -1582,5 +1582,32 @@ initStore();
   if (!handled && !aiReady() && !skipped) openConnect();
   else if (!handled) maybeAskProfile(500);
 })();
-if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+/* ---------- updates: pick up new versions without the user doing anything ---------- */
+const APP_VERSION = '8';
+$('#appVer').textContent = 'Version ' + APP_VERSION;
+if ('serviceWorker' in navigator) {
+  const hadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || sheet) return;
+    try { if (sessionStorage.getItem('platecount.swReload')) return; sessionStorage.setItem('platecount.swReload', '1'); } catch (e) {}
+    location.reload();
+  });
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {}));
+}
+async function checkForUpdate() {
+  try {
+    const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });
+    const v = (await r.json()).version;
+    if (v && v !== APP_VERSION && !sheet) {
+      let tried = null; try { tried = sessionStorage.getItem('platecount.updatedTo'); } catch (e) {}
+      if (tried === v) return;
+      try { sessionStorage.setItem('platecount.updatedTo', v); } catch (e) {}
+      const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
+      if (reg) await reg.update().catch(() => {});
+      location.reload();
+    }
+  } catch (e) {}
+}
+checkForUpdate();
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkForUpdate(); });
 })();
