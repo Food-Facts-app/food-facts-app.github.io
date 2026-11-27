@@ -595,6 +595,11 @@ button:disabled:active{transform:none}
 .ins-ai p{color:var(--ink)!important;font-weight:600;margin:0 0 8px!important}
 .ins-ai ul{margin:0;padding-left:18px;font-size:14px;line-height:1.5}
 .ins-note{font-size:12px!important;text-align:center}
+
+.w-now{display:flex;align-items:baseline;flex-wrap:wrap}
+.w-when{font-style:normal;color:var(--muted);font-size:12.5px;font-weight:600;margin-left:8px}
+.w-sel{margin:10px 0 0;font-size:13.5px;color:var(--muted)}
+.w-sel b{color:var(--ink)}
 </style>
 </head>
 <body>
@@ -665,6 +670,7 @@ button:disabled:active{transform:none}
   <section class="wcard" aria-label="Weight">
     <h2 class="sec-h">You <span id="wDelta"></span></h2>
     <div class="w-top"><div class="w-now num" id="wNow"><strong>—</strong><span>kg</span></div><div class="w-btns"><button class="chip ins-chip" data-act="insights" id="insBtn" hidden><i id="insDot"></i>Insights</button><button class="chip" data-act="logWeight">Log weight</button></div></div>
+    <p class="w-sel" id="wSel" hidden></p>
     <button class="pf-line" data-act="profile" id="pfLine"></button>
     <div id="wChart"></div>
     <div id="wSuggest"></div>
@@ -713,6 +719,6 @@ button:disabled:active{transform:none}
 <div class="toast" id="toast" role="status" hidden><span id="toastMsg"></span><button id="toastUndo" hidden>Undo</button></div>
 
 <script src="vendor/zxing.min.js" defer></script>
-<script src="app.js?v=9" defer></script>
+<script src="app.js?v=10" defer></script>
 </body>
 </html>

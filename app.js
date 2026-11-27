@@ -639,9 +639,14 @@ function render() {
 
 function renderWeight() {
   const tk = todayKey(), pts = [];
-  for (let i = 29; i >= 0; i--) { const k = shiftKey(tk, -i), w = num(state.days[k] && state.days[k].weight); if (w) pts.push({ x: 29 - i, k, w }); }
+  for (let i = 89; i >= 0; i--) { const k = shiftKey(tk, -i), w = num(state.days[k] && state.days[k].weight); if (w) pts.push({ x: 89 - i, k, w }); }
   const last = latestWeight();
-  $('#wNow').innerHTML = `<strong>${last ? last.w.toFixed(1) : '—'}</strong><span>kg</span>`;
+  $('#wNow').innerHTML = `<strong>${last ? last.w.toFixed(1) : '—'}</strong><span>kg</span>${last ? `<em class="w-when">latest · ${last.k === tk ? 'today' : esc(dayLabel(last.k))}</em>` : ''}`;
+  const sel = state.selected, selW = num(state.days[sel] && state.days[sel].weight), wSel = $('#wSel');
+  const logBtn = document.querySelector('.wcard [data-act="logWeight"]');
+  if (logBtn) logBtn.textContent = sel === tk ? 'Log weight' : 'Log for ' + dateOf(sel).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  if (sel !== tk) { wSel.hidden = false; wSel.innerHTML = selW ? `${esc(dayLabel(sel))}: <b>${selW.toFixed(1)} kg</b>` : `No weight logged for ${esc(dayLabel(sel))}.`; }
+  else wSel.hidden = true;
   const ins = pts.length >= 2 ? weightInsights() : null;
   $('#insBtn').hidden = false; $('#insDot').className = ins ? ins.status : 'early';
   const pf = state.settings.profile;
@@ -654,17 +659,17 @@ function renderWeight() {
     dEl.textContent = `${d > 0 ? '+' : d < 0 ? '−' : ''}${Math.abs(d).toFixed(1)} kg in ${pts[pts.length - 1].x - pts[0].x} days`;
     const ws = pts.map(p => p.w); let lo = Math.min(...ws), hi = Math.max(...ws);
     if (hi - lo < 1) { const m = (hi + lo) / 2; lo = m - 0.5; hi = m + 0.5; }
-    const X = x => 4 + x / 29 * 268, Y = w => 10 + (hi - w) / (hi - lo) * 52;
+    const x0 = pts[0].x, xr = Math.max(1, pts[pts.length - 1].x - x0), X = x => 4 + (x - x0) / xr * 268, Y = w => 10 + (hi - w) / (hi - lo) * 52;
     const line = pts.map((p, i) => `${i ? 'L' : 'M'}${X(p.x).toFixed(1)},${Y(p.w).toFixed(1)}`).join('');
     const area = `${line}L${X(pts[pts.length - 1].x).toFixed(1)},70L${X(pts[0].x).toFixed(1)},70Z`;
     const e = pts[pts.length - 1];
-    $('#wChart').innerHTML = `<svg class="spark" viewBox="0 0 310 76" role="img" aria-label="Weight over the last 30 days, from ${pts[0].w.toFixed(1)} to ${e.w.toFixed(1)} kg">
+    $('#wChart').innerHTML = `<svg class="spark" viewBox="0 0 310 76" role="img" aria-label="Weight since ${esc(dayLabel(pts[0].k))}, from ${pts[0].w.toFixed(1)} to ${e.w.toFixed(1)} kg">
       <line class="gd" x1="4" x2="272" y1="10" y2="10"/><line class="gd" x1="4" x2="272" y1="62" y2="62"/>
       <text x="278" y="13">${hi.toFixed(1)}</text><text x="278" y="65">${lo.toFixed(1)}</text>
       <path class="ar" d="${area}" opacity=".6"/><path class="ln" d="${line}"/>
       <circle class="pt" cx="${X(e.x).toFixed(1)}" cy="${Y(e.w).toFixed(1)}" r="4.5"/>
       ${pts.map(p => `<rect class="hit" data-act="wPoint" data-k="${p.k}" x="${(X(p.x) - 9).toFixed(1)}" y="0" width="18" height="76"/>`).join('')}
-    </svg><p class="w-read" id="wRead">Last 30 days. Tap the chart to see a day.</p>`;
+    </svg><p class="w-read" id="wRead">Since ${esc(dayLabel(pts[0].k))}. Tap the chart to see a day.</p>`;
   } else {
     dEl.textContent = '';
     $('#wChart').innerHTML = `<p class="w-read" style="margin-top:8px">Log your weight a few times a week. After two weeks of weigh-ins and food logs, Plate Count suggests a calorie goal based on your real trend.</p>`;
@@ -723,7 +728,7 @@ function renderDates() {
 
 function weightInsights() {
   const tk = todayKey(), pts = [];
-  for (let i = 29; i >= 0; i--) { const k = shiftKey(tk, -i), w = num(state.days[k] && state.days[k].weight); if (w) pts.push({ k, w }); }
+  for (let i = 89; i >= 0; i--) { const k = shiftKey(tk, -i), w = num(state.days[k] && state.days[k].weight); if (w) pts.push({ k, w }); }
   if (pts.length < 2) return null;
   const first = pts[0], last = pts[pts.length - 1];
   const days = Math.max(1, Math.round((dateOf(last.k) - dateOf(first.k)) / 864e5));
@@ -738,7 +743,7 @@ function weightInsights() {
   const implied = change * 7700 / days;
   const aim = rate < 0 ? 'lose' : rate > 0 ? 'gain' : 'maintain';
   let status;
-  if (days < 7 || pts.length < 3) status = 'early';
+  if (days < 7) status = 'early';
   else if (aim === 'lose') status = weekly <= -1.2 ? 'fast' : weekly <= Math.min(-0.1, rate * 0.4) ? 'great' : weekly < 0.15 ? 'slow' : 'off';
   else if (aim === 'gain') status = weekly >= 0.8 ? 'fast' : weekly >= 0.1 ? 'great' : weekly > -0.15 ? 'slow' : 'off';
   else status = Math.abs(weekly) <= 0.25 ? 'great' : 'off';
@@ -788,6 +793,7 @@ function weightInsights() {
       if (todo.length < 3) todo.push('Don’t slash calories to “fix” a bad week. Small, steady changes work better.');
     }
   }
+  if (status !== 'early' && pts.length < 3) why.splice(Math.min(why.length, 2), 0, 'This is based on only two weigh-ins, and a single day can be off by 1–2 kg of water. A few more will make the picture more reliable.');
   return { status, headline, why: why.slice(0, 3), todo: todo.slice(0, 3), change, weekly, days, avgK, logged: logged.length, span, goal: G.kcal, pts, aim, rate, avgP };
 }
 const INS_BADGE = { great: 'On track', early: 'Too early to tell', slow: 'Slower than planned', off: 'Off track', fast: 'Faster than planned' };
@@ -848,11 +854,11 @@ function productCalc(s) {
 const SHEETS = {
   insights: s => {
     if (!s.d) {
-      const n = Object.keys(state.days).filter(k => num(state.days[k] && state.days[k].weight) && k >= shiftKey(todayKey(), -29)).length;
+      const n = Object.keys(state.days).filter(k => num(state.days[k] && state.days[k].weight) && k >= shiftKey(todayKey(), -89)).length;
       const hasToday = num(state.days[todayKey()] && state.days[todayKey()].weight);
       return `<h2 id="sheetTitle">Your weight trend</h2>
       <span class="badge early">Not enough data yet</span>
-      <p class="ins-head">Insights compare your weight across different days. You have ${n} weigh-in${n === 1 ? '' : 's'} in the last 30 days; one more on another day unlocks them.</p>
+      <p class="ins-head">Insights compare your weight across different days. You have ${n} weigh-in${n === 1 ? '' : 's'} in the last 90 days; one more on another day unlocks them.</p>
       <p class="faq-h">GOOD TO KNOW</p>
       <ul class="ins-list todo">
         <li>Each day keeps one weight. Logging again on the same day replaces it.</li>
@@ -892,7 +898,7 @@ const SHEETS = {
     <div class="pair three" style="margin-bottom:18px">
       <label for="p-age">Age<span class="field"><input class="in num" id="p-age" data-f="pf-age" inputmode="numeric" value="${esc(pf.age || '')}" placeholder="30"><em>yrs</em></span></label>
       <label for="p-height">Height<span class="field"><input class="in num" id="p-height" data-f="pf-height" inputmode="numeric" value="${esc(pf.height || '')}" placeholder="170"><em>cm</em></span></label>
-      <label for="p-weight">Weight<span class="field"><input class="in num" id="p-weight" data-f="pf-weight" inputmode="decimal" value="${esc(pf.weight || '')}" placeholder="70"><em>kg</em></span></label>
+      <label for="p-weight">Weight now<span class="field"><input class="in num" id="p-weight" data-f="pf-weight" inputmode="decimal" value="${esc(pf.weight || '')}" placeholder="70"><em>kg</em></span></label>
     </div>
     <p class="faq-h">HOW MUCH DO YOU MOVE?</p>
     <div class="choice-list" role="group" aria-label="Activity">${ACTIVITY.map(([v]) => choice('pfAct', v, ACT_SHORT[v], ACT_DESC[v], Number(pf.activity || 1.375) === v)).join('')}</div>
@@ -1214,7 +1220,7 @@ const ACT = {
     const d = s.d, pf = state.settings.profile || {};
     const payload = { goal: d.aim, targetKgPerWeek: d.rate, dailyCalorieGoal: d.goal, proteinGoal: goals().p, profile: { sex: pf.sex, age: pf.age, heightCm: pf.height, activity: actShort ? actShort(pf.activity) : pf.activity },
       weighIns: d.pts.map(p => ({ date: p.k, kg: p.w })), averageLoggedCalories: Math.round(d.avgK), averageLoggedProtein: Math.round(d.avgP), daysLogged: d.logged, daysInWindow: d.span };
-    const prompt = `You are a supportive, evidence-based nutrition coach inside a calorie-tracking app. Here is one person's data from the last 30 days: ${JSON.stringify(payload)}
+    const prompt = `You are a supportive, evidence-based nutrition coach inside a calorie-tracking app. Here is one person's data from recent weeks: ${JSON.stringify(payload)}
 Explain briefly why their weight changed the way it did and what to do next. If the trend matches their goal, praise them specifically and warmly. Be kind and concrete, never shaming, no medical diagnosis. When changes are fast, explain water-weight fluctuation. Plain language, short sentences.
 Reply with only JSON: {"headline":"one encouraging sentence","why":["up to 3 short points"],"todo":["up to 3 short actionable points"]}`;
     try {
@@ -1240,7 +1246,7 @@ Reply with only JSON: {"headline":"one encouraging sentence","why":["up to 3 sho
     const profile = { sex: pf.sex === 'male' ? 'male' : 'female', age: parseNum(pf.age), height: parseNum(pf.height), weight: r1(parseNum(pf.weight)), activity: Number(pf.activity) || 1.375, rate: Number(pf.rate) || 0 };
     state.settings = { ...state.settings, goal: r.target, protein: r.protein, carbs: 0, fat: 0, profile };
     saveSettings();
-    const tk = todayKey(); if (!num(state.days[tk] && state.days[tk].weight)) setDayWeight(tk, profile.weight);
+    const tk = todayKey(), lw = latestWeight(); if (!lw || Math.abs(lw.w - profile.weight) >= 0.05) setDayWeight(tk, profile.weight);
     try { localStorage.setItem('platecount.profileAsked', '1'); } catch (e) {}
     closeSheet(); render(); toast(`Goal set: ${fmt(r.target)} kcal a day`);
   },
@@ -1305,7 +1311,7 @@ Reply with only JSON: {"headline":"one encouraging sentence","why":["up to 3 sho
     setDayWeight(state.selected, r1(kg));
     const lw = latestWeight();
     if (state.settings.profile && lw && lw.k === state.selected) { state.settings = { ...state.settings, profile: { ...state.settings.profile, weight: r1(kg) } }; saveSettings(); }
-    closeSheet(); toast('Weight saved');
+    closeSheet(); toast(`Saved ${r1(kg).toFixed(1)} kg for ${state.selected === todayKey() ? 'today' : dayLabel(state.selected)}`);
   },
   deleteWeight() { setDayWeight(state.selected, 0); closeSheet(); toast('Weight removed'); },
   quick() { openSheet({ type: 'quick', meal: state.selected === todayKey() ? mealForNow() : 'snack' }); },
@@ -1597,7 +1603,7 @@ initStore();
   else if (!handled) maybeAskProfile(500);
 })();
 /* ---------- updates: pick up new versions without the user doing anything ---------- */
-const APP_VERSION = '9';
+const APP_VERSION = '10';
 $('#appVer').textContent = 'Version ' + APP_VERSION;
 if ('serviceWorker' in navigator) {
   const hadController = !!navigator.serviceWorker.controller;
