@@ -1,6 +1,6 @@
 # Translations
 
-Rows are `[English, Română, Español, Français, Deutsch, Italiano, Português]`.
+Rows are `[English, Română, Español, Français, Deutsch, Italiano, Português]`. Russian is in `rows-ru.js`, keyed by the English text.
 `{0}`, `{1}`… stand for numbers, dates or names; captured parts are translated too.
 
 - `rows-ui.js`: screens, sheets, buttons and messages shared by both versions
@@ -11,7 +11,6 @@ Rows are `[English, Română, Español, Français, Deutsch, Italiano, Português
 
 To change a translation, edit the rows, then rebuild both versions:
 
-    node i18n-src/rebuild.js i18n-src/.. . ../plate-count.html
+    node i18n-src/rebuild.js
 
-(`rebuild.js` reads `<dir>/i18n/*.js`; run it from a folder laid out that way, or adjust the paths.)
 Bump the app version afterwards so phones pick up the change.

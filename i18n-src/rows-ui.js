@@ -1,6 +1,7 @@
 window.PC_ROWS = (window.PC_ROWS || []).concat([
 // [English, Română, Español, Français, Deutsch, Italiano, Português]
 // ---- navigation & header
+["{0} kcal","{0} kcal","{0} kcal","{0} kcal","{0} kcal","{0} kcal","{0} kcal"],
 ["Today","Azi","Hoy","Aujourd’hui","Heute","Oggi","Hoje"],
 ["today","azi","hoy","aujourd’hui","heute","oggi","hoje"],
 ["Yesterday","Ieri","Ayer","Hier","Gestern","Ieri","Ontem"],

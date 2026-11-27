@@ -1380,7 +1380,7 @@ const ACT = {
     const why = aiAvailable(false); if (why) return toast(why);
     s.busy = true; drawSheet();
     const d = s.d, pf = state.settings.profile || {};
-    const payload = { goal: d.aim, targetKgPerWeek: d.rate, dailyCalorieGoal: d.goal, proteinGoal: goals().p, activity: actShort(pf.activity),
+    const payload = { goal: d.aim, targetKgPerWeek: d.rate, dailyCalorieGoal: d.goal, proteinGoal: goals().p, sex: pf.sex === "male" ? "male" : "female", heightCm: parseNum(pf.height) || undefined, activity: actShort(pf.activity),
       weighIns: d.pts.map(p => ({ date: p.k, kg: p.w })), averageLoggedCalories: Math.round(d.avgK), averageLoggedProtein: Math.round(d.avgP), daysLogged: d.logged, daysInWindow: d.span };
     const prompt = `You are a supportive, evidence-based nutrition coach inside a calorie-tracking app. Here is one person's data from recent weeks: ${JSON.stringify(payload)}
 Explain briefly why their weight changed the way it did and what to do next. If the trend matches their goal, praise them specifically and warmly. Be kind and concrete, never shaming, no medical diagnosis. When changes are fast, explain water-weight fluctuation. Plain language, short sentences.
@@ -1770,7 +1770,7 @@ initStore();
   else if (!handled) maybeAskProfile(500);
 })();
 /* ---------- updates: pick up new versions without the user doing anything ---------- */
-const APP_VERSION = '12';
+const APP_VERSION = '13';
 $('#appVer').textContent = 'Version ' + APP_VERSION;
 if ('serviceWorker' in navigator) {
   const hadController = !!navigator.serviceWorker.controller;

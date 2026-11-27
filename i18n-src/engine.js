@@ -1,13 +1,13 @@
 /* Plate Count translations.
-   Rows are [English, Română, Español, Français, Deutsch, Italiano, Português].
+   Rows are [English, Română, Español, Français, Deutsch, Italiano, Português]; Russian lives in window.PC_RU, keyed by the English text.
    {0}, {1}… stand for numbers, dates or names; captured parts are translated too.
    The page is translated as it renders: text nodes plus placeholder / aria-label / title. */
 (function () {
   'use strict';
-  var LANGS = { en: 'English', ro: 'Română', es: 'Español', fr: 'Français', de: 'Deutsch', it: 'Italiano', pt: 'Português' };
-  var ENGLISH_NAMES = { en: 'English', ro: 'Romanian', es: 'Spanish', fr: 'French', de: 'German', it: 'Italian', pt: 'Portuguese' };
-  var LOCALES = { en: 'en-GB', ro: 'ro-RO', es: 'es-ES', fr: 'fr-FR', de: 'de-DE', it: 'it-IT', pt: 'pt-PT' };
-  var ORDER = ['ro', 'es', 'fr', 'de', 'it', 'pt'];
+  var LANGS = { en: 'English', ro: 'Română', es: 'Español', fr: 'Français', de: 'Deutsch', it: 'Italiano', pt: 'Português', ru: 'Русский' };
+  var ENGLISH_NAMES = { en: 'English', ro: 'Romanian', es: 'Spanish', fr: 'French', de: 'German', it: 'Italian', pt: 'Portuguese', ru: 'Russian' };
+  var LOCALES = { en: 'en-GB', ro: 'ro-RO', es: 'es-ES', fr: 'fr-FR', de: 'de-DE', it: 'it-IT', pt: 'pt-PT', ru: 'ru-RU' };
+  var ORDER = ['ro', 'es', 'fr', 'de', 'it', 'pt', 'ru'];
   var lang = 'en';
   try { var saved = localStorage.getItem('platecount.lang'); if (saved && LANGS[saved]) lang = saved; else throw 0; }
   catch (e) {
@@ -24,10 +24,10 @@
   };
   if (lang === 'en') return;
   var col = 1 + ORDER.indexOf(lang);
-  var rows = window.PC_ROWS || [];
+  var rows = window.PC_ROWS || [], RU = window.PC_RU || {};
   var esc = function (s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); };
   rows.forEach(function (r) {
-    var en = r[0], tr = r[col];
+    var en = r[0], tr = lang === 'ru' ? RU[en] : r[col];
     if (!en || !tr) return;
     if (/\{\d\}/.test(en)) {
       var order = [];
