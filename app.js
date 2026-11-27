@@ -350,6 +350,49 @@ async function openScanner() {
     msg.textContent = e && e.name === 'NotAllowedError' ? 'Camera access is blocked. Allow it in your browser settings, or take a photo instead.' : 'Couldn’t start the camera. Take a photo instead.';
   }
 }
+let cam = null;
+async function openCamera(kind) {
+  const ov = $('#cam'), msg = $('#camMsg'), v = $('#camVideo');
+  ov.hidden = false; document.body.classList.add('locked');
+  $('#camLib').dataset.file = kind;
+  msg.textContent = kind === 'label' ? 'Fill the frame with the nutrition table' : 'Fit the whole plate in the frame';
+  $('#shutter').disabled = true;
+  if (!cam) cam = { kind, facing: 'environment', stream: null };
+  cam.kind = kind;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { msg.textContent = 'This browser can’t open the camera here. Tap Photos to pick or take a picture.'; return; }
+  try {
+    if (cam.stream) cam.stream.getTracks().forEach(t => t.stop());
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: cam.facing }, width: { ideal: 1920 }, height: { ideal: 1440 } }, audio: false });
+    if (ov.hidden) { stream.getTracks().forEach(t => t.stop()); return; }
+    cam.stream = stream; v.srcObject = stream;
+    v.classList.toggle('mirror', cam.facing === 'user');
+    await v.play().catch(() => {});
+    $('#shutter').disabled = false;
+  } catch (e) {
+    msg.textContent = e && e.name === 'NotAllowedError'
+      ? 'Camera access is blocked. Allow it in your browser’s site settings, or tap Photos.'
+      : 'Couldn’t start the camera. Tap Photos to pick or take a picture.';
+  }
+}
+function closeCamera() {
+  if (cam && cam.stream) { cam.stream.getTracks().forEach(t => t.stop()); cam.stream = null; }
+  const v = $('#camVideo'); v.srcObject = null;
+  $('#cam').hidden = true; if (!sheet && $('#scanner').hidden) document.body.classList.remove('locked');
+}
+async function snapPhoto() {
+  const v = $('#camVideo');
+  if (!cam || !cam.stream || !v.videoWidth) return;
+  const f = $('#camFlash'); f.classList.add('on'); requestAnimationFrame(() => requestAnimationFrame(() => f.classList.remove('on')));
+  try { navigator.vibrate && navigator.vibrate(15); } catch (e) {}
+  const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight;
+  const ctx = c.getContext('2d');
+  if (cam.facing === 'user') { ctx.translate(c.width, 0); ctx.scale(-1, 1); }
+  ctx.drawImage(v, 0, 0, c.width, c.height);
+  const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.9));
+  const kind = cam.kind;
+  closeCamera();
+  if (blob) onFile(kind, blob).catch(err => { console.error(err); showMsg('That didn’t work', 'Couldn’t use that photo. Try again.'); });
+}
 function closeScanner() {
   if (scan) { scan.stop = true; clearTimeout(scan.timer); scan.stream.getTracks().forEach(t => t.stop()); scan = null; }
   const v = $('#scanVideo'); v.srcObject = null;
@@ -769,7 +812,7 @@ const SHEETS = {
       ${qa('Can I use my ChatGPT Plus, Google AI or Claude subscription?', 'Those subscriptions can’t be connected with a key; companies bill developer keys separately. Use “Copy and paste” to run the estimate in your own AI app. Claude subscribers can also use the Claude version of Plate Count (link under the AI button). “Sign in with ChatGPT” is coming once OpenAI approves the app.')}
       ${qa('How accurate are the photo estimates?', 'Usually within 20–30%, the same as paid apps. Portion size and hidden oil are the hard parts, so check the grams and use the portion buttons. Barcodes and nutrition labels are the most accurate.')}
       ${qa('A barcode wasn’t found', 'Barcodes are looked up in Open Food Facts, a free community database. If a product is missing, take one photo of its nutrition label: the AI reads it and the app remembers the barcode from then on.')}
-      ${qa('The barcode scanner won’t open', 'The scanner needs camera access. On iPhone: Settings › Apps › Safari › Camera › Allow, or tap “aA” in the address bar › Website Settings. On Android in Chrome: tap the icon left of the web address › Permissions › Camera › Allow. You can always tap “Take a photo instead”.')}
+      ${qa('The camera or barcode scanner won’t open', 'The in-app camera and the scanner need camera access. On iPhone: Settings › Apps › Safari › Camera › Allow, or tap “aA” in the address bar › Website Settings. On Android in Chrome: tap the icon left of the web address › Permissions › Camera › Allow. You can always tap “Take a photo instead”.')}
       ${qa('Where is my data stored?', 'Only on this phone, in this browser. Nothing is stored on a server. Photos and descriptions go only to the AI you chose, and barcodes only to Open Food Facts.')}
       ${qa('How do I move to a new phone?', 'Open “Backup & data” at the bottom, tap “Download backup”, and send the file to your new phone. There, open Plate Count, go to “Backup & data” and tap “Restore from backup”.')}
       ${qa('Does it work offline?', 'Yes for viewing and editing your log, quick calories, “Add again” and barcodes you’ve scanned before. AI estimates and new barcode lookups need a connection.')}
@@ -926,7 +969,7 @@ const SHEETS = {
   barcodeNew: s => `<h2 id="sheetTitle">New product</h2><p class="code num">BARCODE ${esc(s.code)}</p>
     <p>This barcode isn’t in your foods yet. Take one photo of the nutrition table and your AI will read it. After that, scanning this barcode fills everything in instantly.</p>
     <div class="sheet-foot"><button class="btn" data-act="manualProduct">Type values</button>
-    <label class="btn primary">Photo of label<input type="file" accept="image/*" data-file="label" id="bn-label"></label></div>`,
+    <button class="btn primary" data-act="labelCam">Photo of label</button></div>`,
 
   barcodeFail: s => `<h2 id="sheetTitle">${s.typed ? 'Type the barcode' : 'Couldn’t read the barcode'}</h2>
     <p>${s.typed ? 'Type the digits printed under the bars.' : 'Try again with the barcode flat, sharp and filling most of the photo. Or type the number under the bars.'}</p>
@@ -937,7 +980,7 @@ const SHEETS = {
       ${aiReady() && s.prep ? '<button class="btn" data-act="claudeReadCode">Ask the AI to read it</button>' : ''}
     </div>
     <div class="sheet-foot"><label class="btn">Retake photo<input type="file" accept="image/*" data-file="barcode" id="bf-retake"></label>
-    <label class="btn primary">Photo of label instead<input type="file" accept="image/*" data-file="label" id="bf-label"></label></div>`,
+    <button class="btn primary" data-act="labelCam">Photo of label instead</button></div>`,
 
   product: s => {
     const p = s.product, c = productCalc(s), u = p.unit;
@@ -1054,6 +1097,11 @@ function addWithUndo(list, msg) {
 const cloneEntry = (e, meal) => ({ ...e, id: uid(), t: Date.now(), meal: meal || e.meal || 'snack' });
 
 const ACT = {
+  mealCam() { openCamera('meal'); },
+  labelCam() { openCamera('label'); },
+  snap() { snapPhoto(); },
+  flipCam() { if (!cam) return; cam.facing = cam.facing === 'user' ? 'environment' : 'user'; openCamera(cam.kind); },
+  closeCam() { closeCamera(); },
   profile() { openProfile(); },
   profileLater() { try { localStorage.setItem('platecount.profileAsked', '1'); } catch (e) {} closeSheet(); },
   pfSex(b) { pickChoice(b, 'sex', b.dataset.v); },
@@ -1284,6 +1332,7 @@ document.addEventListener('click', e => {
 document.addEventListener('change', e => {
   const el = e.target;
   if (el.matches && el.matches('input[type=file][data-file]')) {
+    if (!$('#cam').hidden) closeCamera();
     const f = el.files && el.files[0]; const kind = el.dataset.file;
     onFile(kind, f).catch(err => { console.error(err); showMsg('That didn’t work', 'Couldn’t open that photo. Try another one.'); });
     el.value = '';
@@ -1318,7 +1367,7 @@ $('#sheetBody').addEventListener('input', e => {
 $('#sheetBody').addEventListener('keydown', e => {
   if (e.key === 'Enter' && sheet && sheet.type === 'barcodeFail' && e.target.id === 'bf-code') { e.preventDefault(); ACT.lookupTyped(); }
 });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (!$('#scanner').hidden) closeScanner(); else if (sheet) closeSheet(); } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (!$('#cam').hidden) closeCamera(); else if (!$('#scanner').hidden) closeScanner(); else if (sheet) closeSheet(); } });
 
 // Sheet follows the finger 1:1 from the grabber or when scrolled to the top; on release,
 // project the flick's momentum and either settle back or dismiss downward.
