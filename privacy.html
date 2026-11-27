@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Plate Count Privacy</title>
+<style>
+:root{--bg:#F2F4EF;--ink:#18201B;--muted:#5B665F;--accent:#E8590C;color-scheme:light}
+@media (prefers-color-scheme: dark){:root{--bg:#0F1311;--ink:#E9EEEA;--muted:#98A39C;--accent:#FF7B36;color-scheme:dark}}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:640px;margin:0 auto;padding:32px max(16px,env(safe-area-inset-left,0px)) 64px max(16px,env(safe-area-inset-right,0px))}
+h1{font:800 30px/1.15 ui-rounded,system-ui,sans-serif;letter-spacing:-.02em;margin:0 0 6px}
+h2{font-size:18px;margin:28px 0 6px}
+p,li{color:var(--ink)} .muted{color:var(--muted)}
+a{color:var(--accent)}
+</style>
+</head>
+<body>
+<main>
+  <p><a href="./">← Back to Plate Count</a></p>
+  <h1>Privacy</h1>
+  <p class="muted">Last updated 27 November 2026</p>
+
+  <h2>The short version</h2>
+  <p>Plate Count has no accounts and no server of its own. Your food log stays on your phone. Photos and descriptions go only to the AI you choose, and barcodes only to Open Food Facts.</p>
+
+  <h2>What stays on your phone</h2>
+  <ul>
+    <li>Your food log, weight, goals and saved products, kept in your browser’s storage.</li>
+    <li>Your AI key or login, kept in the same place. You can remove it at any time with “Disconnect” under the AI button.</li>
+  </ul>
+  <p>Clearing your browser’s website data deletes all of this. Use “Backup &amp; data” to download a copy.</p>
+
+  <h2>What is sent, and to whom</h2>
+  <ul>
+    <li><b>To the AI you connected</b> (OpenRouter, Google Gemini, OpenAI or Anthropic): the photo or text you choose to analyze, plus instructions on how to estimate it. That company’s own privacy policy applies to what it receives.</li>
+    <li><b>To Open Food Facts</b>: the barcode number when you scan a product, to look up its nutrition values.</li>
+    <li><b>With copy and paste</b>, nothing is sent by Plate Count. You decide what to paste into which app.</li>
+  </ul>
+
+  <h2>What we don’t do</h2>
+  <ul>
+    <li>No ads, no analytics, no tracking and no cookies.</li>
+    <li>We never see your photos, your log or your keys.</li>
+  </ul>
+
+  <h2>Health</h2>
+  <p>Calorie numbers from photos and descriptions are estimates and can be off by 20–30% or more. Plate Count is not medical advice. Talk to a doctor or dietitian before big changes to how you eat.</p>
+</main>
+</body>
+</html>
