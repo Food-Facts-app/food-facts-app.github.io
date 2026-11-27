@@ -6,8 +6,8 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://openrouter.ai https://api.openai.com https://generativelanguage.googleapis.com https://api.anthropic.com https://world.openfoodfacts.org; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <title>Plate Count</title>
 <meta name="description" content="Free calorie tracker. Photograph your plate, scan barcodes, or type what you ate. Bring your own AI.">
-<meta name="theme-color" content="#F2F4EF" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0F1311" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#EDF0F4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0A0C0F" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -296,6 +296,175 @@ label.btn input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
   .actions{gap:8px}
   .action{padding:12px 10px;font-size:13px}
 }
+
+/* ======================================================================
+   Glass theme: translucent material over a soft ambient color field.
+   Material weight = hierarchy: page cards are light glass, sheets are a
+   heavier frosted layer, and anything inside a sheet sits on a near-solid
+   card (never light glass on light glass).
+   ====================================================================== */
+:root{
+  --bg:#EDF0F4;
+  --glass:rgba(255,255,255,.56); --glass-strong:rgba(255,255,255,.80); --glass-edge:rgba(255,255,255,.75);
+  --sheet:rgba(244,246,249,.80); --card-in-sheet:rgba(255,255,255,.92);
+  --fill:rgba(118,128,140,.12); --fill-2:rgba(118,128,140,.18); --hairline:rgba(20,28,40,.08);
+  --shadow:0 1px 1px rgba(16,24,40,.03),0 10px 30px rgba(16,24,40,.07);
+  --blob-1:rgba(255,138,61,.30); --blob-2:rgba(140,112,255,.20); --blob-3:rgba(40,200,150,.16);
+  --ring-a:#FFA23A; --ring-b:#E8590C; --track:rgba(118,128,140,.16);
+  --line:var(--hairline); --surface:var(--glass); --surface-2:var(--fill);
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0A0C0F;
+    --glass:rgba(34,38,46,.52); --glass-strong:rgba(44,48,58,.78); --glass-edge:rgba(255,255,255,.10);
+    --sheet:rgba(24,27,33,.82); --card-in-sheet:rgba(40,44,52,.92);
+    --fill:rgba(160,170,190,.14); --fill-2:rgba(160,170,190,.22); --hairline:rgba(255,255,255,.08);
+    --shadow:0 1px 1px rgba(0,0,0,.25),0 12px 32px rgba(0,0,0,.35);
+    --blob-1:rgba(255,122,48,.30); --blob-2:rgba(130,100,255,.26); --blob-3:rgba(30,180,140,.18);
+    --ring-a:#FFB04D; --ring-b:#FF6A1F; --track:rgba(160,170,190,.16);
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0A0C0F;
+  --glass:rgba(34,38,46,.52); --glass-strong:rgba(44,48,58,.78); --glass-edge:rgba(255,255,255,.10);
+  --sheet:rgba(24,27,33,.82); --card-in-sheet:rgba(40,44,52,.92);
+  --fill:rgba(160,170,190,.14); --fill-2:rgba(160,170,190,.22); --hairline:rgba(255,255,255,.08);
+  --shadow:0 1px 1px rgba(0,0,0,.25),0 12px 32px rgba(0,0,0,.35);
+  --blob-1:rgba(255,122,48,.30); --blob-2:rgba(130,100,255,.26); --blob-3:rgba(30,180,140,.18);
+  --ring-a:#FFB04D; --ring-b:#FF6A1F; --track:rgba(160,170,190,.16);
+}
+html{padding-top:0}
+body{background:var(--bg);font-size:15px;letter-spacing:-.005em}
+/* ambient color field the glass refracts; fixed so it never scrolls */
+body::before{content:"";position:fixed;inset:-20vmax;z-index:-1;pointer-events:none;
+  background:
+    radial-gradient(38vmax 34vmax at 12% 8%,var(--blob-1),transparent 70%),
+    radial-gradient(34vmax 30vmax at 92% 22%,var(--blob-2),transparent 70%),
+    radial-gradient(40vmax 34vmax at 70% 92%,var(--blob-3),transparent 70%)}
+
+/* shared glass material */
+.summary,.action:not(.main),.chip,.pill,.meal,.week,.wcard,.empty,.round,.ghost,.list-card{
+  background:var(--glass);
+  -webkit-backdrop-filter:blur(24px) saturate(170%);backdrop-filter:blur(24px) saturate(170%);
+  border:1px solid var(--glass-edge);box-shadow:var(--shadow)}
+.summary,.meal,.week,.wcard,.empty{border-radius:24px}
+
+/* header: floating translucent bar; hairline appears only once content scrolls under it */
+.top{position:sticky;top:0;z-index:30;margin:0 calc(-1 * max(16px,env(safe-area-inset-left,0px))) -6px;
+  padding:calc(10px + env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) 10px max(16px,env(safe-area-inset-left,0px));
+  transition:background .25s,box-shadow .25s}
+.top.scrolled{background:color-mix(in srgb,var(--bg) 62%,transparent);
+  -webkit-backdrop-filter:blur(22px) saturate(180%);backdrop-filter:blur(22px) saturate(180%);
+  box-shadow:0 1px 0 var(--hairline)}
+.app{padding-block:0 56px;gap:18px}
+.brand{font-size:23px;letter-spacing:-.03em}
+.brand b{background:linear-gradient(135deg,var(--ring-a),var(--ring-b));-webkit-background-clip:text;background-clip:text;color:transparent}
+.ghost{padding:7px 13px;font-size:13px;color:var(--ink);box-shadow:none}
+.icon-round{width:34px;height:34px;padding:0;display:grid;place-items:center;font-weight:700;font-size:15px}
+.ai-dot.on{background:#30C48D;box-shadow:0 0 0 3px rgba(48,196,141,.18)}
+
+/* day title: large, tight tracking */
+.daynav h1{font-size:24px;font-weight:800;letter-spacing:-.025em}
+.round{width:36px;height:36px;font-size:20px;color:var(--ink)}
+
+/* summary */
+.summary{padding:20px}
+.ring .bar{stroke:url(#kGrad);filter:drop-shadow(0 3px 8px rgba(232,89,12,.28))}
+.ring.over .bar{stroke:var(--over);filter:none}
+.ring .trk,.mring .trk{stroke:var(--track)}
+.ring-c strong{font-size:34px;letter-spacing:-.04em}
+.left{font-size:21px;letter-spacing:-.02em}
+.macros{border-top:1px solid var(--hairline)}
+.mring.p .bar{filter:drop-shadow(0 2px 5px rgba(103,65,217,.25))}
+.mring.c .bar{filter:drop-shadow(0 2px 5px rgba(201,143,0,.25))}
+.mring.f .bar{filter:drop-shadow(0 2px 5px rgba(11,154,111,.25))}
+
+/* actions: one warm primary, two glass tiles with tinted icon wells */
+.actions{gap:10px}
+.action{border-radius:22px;min-height:112px;padding:14px 13px;gap:12px}
+.action svg{width:38px;height:38px;padding:8px;border-radius:12px;flex:none}
+.action.main{background:linear-gradient(150deg,#FF8A3D 0%,#E8590C 70%);border:1px solid rgba(255,255,255,.25);
+  color:#fff;box-shadow:0 10px 24px rgba(232,89,12,.30),inset 0 1px 0 rgba(255,255,255,.35)}
+.action.main svg{background:rgba(255,255,255,.22)}
+.actions .action:nth-child(2) svg{background:rgba(103,65,217,.14);color:var(--protein)}
+.actions .action:nth-child(3) svg{background:rgba(11,154,111,.14);color:var(--fat)}
+.pill{padding:11px 12px;font-size:14px;box-shadow:none}
+.chip{box-shadow:none;padding:8px 13px}
+
+/* grouped lists */
+.meal{padding:4px 0}
+.meal+.meal{margin-top:12px}
+.meal-h{font-size:12px;letter-spacing:.04em;padding:12px 18px 6px}
+.row{padding:11px 18px;border-top:0;position:relative}
+.row+.row::before{content:"";position:absolute;top:0;left:58px;right:0;height:1px;background:var(--hairline)}
+.src{border-radius:9px;background:var(--fill)}
+.row[data-act]:hover{background:var(--fill)}
+
+/* week chart */
+.week,.wcard{padding:18px}
+.bar-b i{background:linear-gradient(180deg,var(--ring-a),var(--ring-b));opacity:.9;border-radius:8px 8px 4px 4px}
+.bar-b i.zero{background:var(--track)}
+.bar-b i.over{background:var(--over)}
+.bar-b.sel i{box-shadow:0 0 0 2px var(--bg),0 0 0 3.5px var(--ink)}
+.suggest{background:color-mix(in srgb,var(--ring-a) 14%,transparent);border:1px solid color-mix(in srgb,var(--ring-a) 25%,transparent)}
+
+/* sheets: heavy frosted layer that rises from the bottom edge and returns there */
+.sheet-bg{background:rgba(10,14,20,.28);transition:opacity .3s ease}
+.sheet{background:var(--sheet);-webkit-backdrop-filter:blur(40px) saturate(180%);backdrop-filter:blur(40px) saturate(180%);
+  border-radius:28px 28px 0 0;border:1px solid var(--glass-edge);border-bottom:0;
+  box-shadow:0 -10px 40px rgba(0,0,0,.12);animation:sheetIn .42s cubic-bezier(.2,.9,.25,1);
+  transition:transform .38s cubic-bezier(.2,.9,.25,1);touch-action:pan-y;will-change:transform}
+@keyframes sheetIn{from{transform:translateY(100%)}to{transform:none}}
+.sheet-wrap.closing .sheet{transform:translateY(105%);transition:transform .26s cubic-bezier(.4,0,1,1)}
+.sheet-wrap.closing .sheet-bg{opacity:0}
+.sheet.dragging{transition:none}
+.grab{width:38px;height:5px;background:var(--fill-2);margin:2px auto 14px;cursor:grab}
+.sheet h2{font-size:24px;font-weight:800;letter-spacing:-.025em}
+.sheet .item,.sheet .rv-total,.sheet .note,.sheet .keybox,.sheet .prov,.sheet .list-card,.sheet .tdee,.sheet .calc,.sheet pre.prompt{
+  background:var(--card-in-sheet);border:1px solid var(--hairline);-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none}
+.sheet .prov[aria-pressed="true"]{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.sheet .note.warn{background:color-mix(in srgb,var(--ring-a) 16%,var(--card-in-sheet))}
+.item,.rv-total{border-radius:18px}
+.in{background:var(--fill);border:1px solid transparent;border-radius:12px;padding:11px 12px;transition:border-color .15s,background .15s}
+.in:focus{outline:none;border-color:var(--accent);background:var(--card-in-sheet)}
+.seg{background:var(--fill);border-radius:12px}
+.seg button[aria-pressed="true"]{background:var(--card-in-sheet);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.btn{border-radius:16px;border:1px solid var(--hairline);background:var(--card-in-sheet)}
+.btn.primary{background:linear-gradient(150deg,#FF8A3D,#E8590C 75%);border-color:transparent;color:#fff;box-shadow:0 6px 16px rgba(232,89,12,.25),inset 0 1px 0 rgba(255,255,255,.3)}
+.pchip{border-color:transparent;background:var(--fill)}
+.pchip[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
+.toast{border-radius:16px;background:color-mix(in srgb,var(--ink) 88%,transparent);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);box-shadow:0 10px 30px rgba(0,0,0,.2)}
+
+/* help & FAQ */
+.how{list-style:none;margin:6px 0 18px;padding:0;display:flex;flex-direction:column;gap:2px;background:var(--card-in-sheet);border:1px solid var(--hairline);border-radius:18px;overflow:hidden}
+.how li{display:flex;gap:12px;align-items:flex-start;padding:13px 14px;position:relative}
+.how li+li::before{content:"";position:absolute;top:0;left:60px;right:0;height:1px;background:var(--hairline)}
+.how .hi{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;flex:none;color:#fff;font-weight:800;font-size:14px}
+.how b{display:block;font-size:15px;margin-bottom:2px}
+.how span{color:var(--muted);font-size:13.5px;line-height:1.4}
+.faq-h{font-size:13px;font-weight:600;color:var(--muted);margin:4px 4px 8px;letter-spacing:.02em}
+.faq{background:var(--card-in-sheet);border:1px solid var(--hairline);border-radius:18px;overflow:hidden;margin-bottom:14px}
+.faq details{position:relative}
+.faq details+details::before{content:"";position:absolute;top:0;left:16px;right:0;height:1px;background:var(--hairline)}
+.faq summary{list-style:none;cursor:pointer;padding:14px 44px 14px 16px;font-weight:600;font-size:15px;position:relative}
+.faq summary::-webkit-details-marker{display:none}
+.faq summary::after{content:"";position:absolute;right:18px;top:50%;width:8px;height:8px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:translateY(-70%) rotate(45deg);transition:transform .25s cubic-bezier(.2,.9,.25,1)}
+.faq details[open] summary::after{transform:translateY(-30%) rotate(-135deg)}
+.faq details p{margin:-4px 16px 14px;color:var(--muted);font-size:14px;line-height:1.5}
+
+/* accessibility: solid surfaces when transparency is reduced, more contrast on request */
+@media (prefers-reduced-transparency: reduce){
+  :root{--glass:var(--card-in-sheet);--sheet:var(--bg)}
+  .summary,.action:not(.main),.chip,.pill,.meal,.week,.wcard,.empty,.round,.ghost,.list-card,.sheet,.top.scrolled{-webkit-backdrop-filter:none;backdrop-filter:none}
+  .top.scrolled{background:var(--bg)}
+}
+@media (prefers-contrast: more){
+  :root{--glass-edge:var(--ink);--hairline:color-mix(in srgb,var(--ink) 40%,transparent)}
+}
+@media (prefers-reduced-motion: reduce){
+  .sheet{animation:none;transition:opacity .2s}
+  .sheet-wrap.closing .sheet{transform:none;opacity:0}
+}
 </style>
 </head>
 <body>
@@ -303,7 +472,7 @@ label.btn input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
 <main class="app">
   <header class="top">
     <div class="brand">Plate<b>·</b>Count</div>
-    <div class="top-btns"><button class="ghost" data-act="connect" id="aiBtn"><span class="ai-dot" id="aiDot"></span><span id="aiName">AI</span></button><button class="ghost" data-act="settings" id="goalBtn">Goal 2,000</button></div>
+    <div class="top-btns"><button class="ghost" data-act="connect" id="aiBtn"><span class="ai-dot" id="aiDot"></span><span id="aiName">AI</span></button><button class="ghost" data-act="settings" id="goalBtn">Goal 2,000</button><button class="ghost icon-round" data-act="help" aria-label="How to use and FAQ">?</button></div>
   </header>
 
   <nav class="daynav" aria-label="Day">
@@ -315,7 +484,7 @@ label.btn input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
   <section class="summary" aria-label="Day summary">
     <div class="sum-top">
       <div class="ring" id="kRing" role="img" aria-label="Calories eaten">
-        <svg viewBox="0 0 150 150"><circle class="trk" cx="75" cy="75" r="62" fill="none" stroke-width="13"/><circle class="bar" id="kBar" cx="75" cy="75" r="62" fill="none" stroke-width="13" stroke-linecap="round" stroke-dasharray="389.6" style="stroke-dashoffset:389.6;opacity:0"/></svg>
+        <svg viewBox="0 0 150 150"><defs><linearGradient id="kGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--ring-a)"/><stop offset="1" stop-color="var(--ring-b)"/></linearGradient></defs><circle class="trk" cx="75" cy="75" r="62" fill="none" stroke-width="13"/><circle class="bar" id="kBar" cx="75" cy="75" r="62" fill="none" stroke-width="13" stroke-linecap="round" stroke-dasharray="389.6" style="stroke-dashoffset:389.6;opacity:0"/></svg>
         <div class="ring-c"><strong class="num" id="kVal">0</strong><span class="num" id="kOf">of 2,000 kcal</span></div>
       </div>
       <div class="sum-side">
@@ -333,7 +502,7 @@ label.btn input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
   <section class="actions" aria-label="Add food">
     <label class="action main">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8a2 2 0 0 1 2-2h2l1.5-2h7L17 6h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="4"/></svg>
-      <span>Photo of meal<br><small>Claude estimates</small></span>
+      <span>Photo of meal<br><small>AI estimates</small></span>
       <input type="file" accept="image/*" id="fileMeal" data-file="meal" aria-label="Photo of meal">
     </label>
     <button class="action" data-act="scan">

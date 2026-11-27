@@ -632,8 +632,20 @@ function renderWeight() {
 
 /* ---------- sheets ---------- */
 let sheet = null;
-function openSheet(s) { sheet = s; $('#sheetWrap').hidden = false; document.body.classList.add('locked'); drawSheet(); }
-function closeSheet() { if (aiCtl) aiCtl.abort(); aiCtl = null; aiTok++; sheet = null; $('#sheetWrap').hidden = true; document.body.classList.remove('locked'); }
+function openSheet(s) {
+  const w = $('#sheetWrap'), el = w.querySelector('.sheet');
+  clearTimeout(closeT); w.classList.remove('closing'); el.style.transform = '';
+  const wasOpen = !w.hidden; sheet = s; w.hidden = false; document.body.classList.add('locked'); drawSheet();
+  if (wasOpen) el.scrollTop = 0;
+}
+let closeT = 0;
+function closeSheet() {
+  if (aiCtl) aiCtl.abort(); aiCtl = null; aiTok++; sheet = null;
+  const w = $('#sheetWrap'); if (w.hidden) return;
+  w.classList.add('closing');
+  clearTimeout(closeT);
+  closeT = setTimeout(() => { if (!sheet) { w.hidden = true; w.classList.remove('closing'); w.querySelector('.sheet').style.transform = ''; if ($('#scanner').hidden) document.body.classList.remove('locked'); } }, 260);
+}
 function drawSheet() { if (!sheet) return; $('#sheetBody').innerHTML = SHEETS[sheet.type](sheet); const f = $('#sheetBody [data-autofocus]'); if (f) setTimeout(() => f.focus(), 50); }
 function showMsg(title, text, actions) { openSheet({ type: 'message', title, text, actions: actions || [{ label: 'OK', act: 'close', primary: true }] }); }
 function loading(title, text) { openSheet({ type: 'loading', title, text }); return ++aiTok; }
@@ -672,6 +684,36 @@ function productCalc(s) {
 }
 
 const SHEETS = {
+  help: () => {
+    const step = (bg, n, t, d) => `<li><span class="hi" style="background:${bg}">${n}</span><div><b>${t}</b><span>${d}</span></div></li>`;
+    const qa = (q, a) => `<details><summary>${q}</summary><p>${a}</p></details>`;
+    return `<h2 id="sheetTitle">How to use Plate Count</h2>
+    <ol class="how">
+      ${step('linear-gradient(150deg,#FF8A3D,#E8590C)', '1', 'Connect an AI', 'Tap the AI button at the top and pick one. Google Gemini and some OpenRouter models are free. No AI? Use “Copy and paste” with any AI app.')}
+      ${step('#6741D9', '2', 'Log what you eat', '<b style="display:inline;font-size:inherit">Photo of meal</b> for a plate, <b style="display:inline;font-size:inherit">Barcode</b> for packaged food, <b style="display:inline;font-size:inherit">Type it</b> to describe it, or <b style="display:inline;font-size:inherit">Quick calories</b> when you know the number.')}
+      ${step('#0B9A6F', '3', 'Check, then add', 'Fix anything that looks off: tap ½× to 2× for portions, or edit grams and calories. Oil and sauces are listed separately.')}
+      ${step('#C98F00', '4', 'Repeat meals in one tap', 'Foods you eat often appear under “Add again”. “Copy a meal” brings back yesterday’s breakfast, or any meal from the last week.')}
+      ${step('#3A86FF', '5', 'Watch your progress', 'The rings fill up through the day. Log your weight a few times a week, and after two weeks the app suggests a calorie goal from your real trend.')}
+    </ol>
+    <p class="faq-h">FREQUENTLY ASKED QUESTIONS</p>
+    <div class="faq">
+      ${qa('Is Plate Count free?', 'Yes. No ads, no subscription, no account. The only possible cost is the AI you connect, and you pay that company directly. Google Gemini’s free tier, OpenRouter’s free models and copy and paste all cost nothing.')}
+      ${qa('Which AI should I choose?', 'For free: Google Gemini (get a key at aistudio.google.com). For one login to many models: OpenRouter. If you already pay for ChatGPT, Gemini or Claude, copy and paste uses that subscription.')}
+      ${qa('Can I use my ChatGPT Plus, Google AI or Claude subscription?', 'Those subscriptions can’t be connected with a key; companies bill developer keys separately. Use “Copy and paste” to run the estimate in your own AI app. Claude subscribers can also use the Claude version of Plate Count (link under the AI button). “Sign in with ChatGPT” is coming once OpenAI approves the app.')}
+      ${qa('How accurate are the photo estimates?', 'Usually within 20–30%, the same as paid apps. Portion size and hidden oil are the hard parts, so check the grams and use the portion buttons. Barcodes and nutrition labels are the most accurate.')}
+      ${qa('A barcode wasn’t found', 'Barcodes are looked up in Open Food Facts, a free community database. If a product is missing, take one photo of its nutrition label: the AI reads it and the app remembers the barcode from then on.')}
+      ${qa('The barcode scanner won’t open', 'The scanner needs camera access. On iPhone: Settings › Apps › Safari › Camera › Allow, or tap “aA” in the address bar › Website Settings. You can always tap “Take a photo instead”.')}
+      ${qa('Where is my data stored?', 'Only on this phone, in this browser. Nothing is stored on a server. Photos and descriptions go only to the AI you chose, and barcodes only to Open Food Facts.')}
+      ${qa('How do I move to a new phone?', 'Open “Backup & data” at the bottom, tap “Download backup”, and send the file to your new phone. There, open Plate Count, go to “Backup & data” and tap “Restore from backup”.')}
+      ${qa('Does it work offline?', 'Yes for viewing and editing your log, quick calories, “Add again” and barcodes you’ve scanned before. AI estimates and new barcode lookups need a connection.')}
+      ${qa('How is my calorie goal worked out?', 'Under Goal › “Work it out for me”, the app uses the Mifflin-St Jeor formula with your activity level and target pace, and never suggests below 1,200 kcal (women) or 1,500 kcal (men). With two weeks of weigh-ins and food logs, it fine-tunes the goal from your real trend.')}
+      ${qa('How do I add it to my home screen?', 'Open the site in Safari, tap the Share button, then “Add to Home Screen”. It opens full screen with its own icon.')}
+      ${qa('How do I remove my AI key?', 'Tap the AI button at the top, then “Disconnect”. The key is deleted from this phone.')}
+      ${qa('Is this medical advice?', 'No. Plate Count gives estimates to help you notice what you eat. For medical or dietary needs, talk to a doctor or dietitian.')}
+    </div>
+    <div class="sheet-foot"><button class="btn primary" data-act="close">Got it</button></div>`;
+  },
+
   connect: s => {
     const P = PROVIDERS[s.sel], ok = s.status === 'ok' && s.models;
     const card = (id) => { const p = PROVIDERS[id]; return `<button class="prov" data-act="pickProv" data-p="${id}" aria-pressed="${s.sel === id}">
@@ -953,6 +995,7 @@ function addWithUndo(list, msg) {
 const cloneEntry = (e, meal) => ({ ...e, id: uid(), t: Date.now(), meal: meal || e.meal || 'snack' });
 
 const ACT = {
+  help() { openSheet({ type: 'help' }); },
   connect() { openConnect(); },
   pickProv(b) { const p = b.dataset.p; sheet.sel = p; sheet.key = ai.provider === p ? ai.key : ''; sheet.model = ai.provider === p ? ai.model : ''; sheet.models = null; sheet.status = ''; drawSheet(); if (sheet.key) checkKey(); },
   orLogin() { startOpenRouterLogin().catch(() => toast('Couldn’t start the login here. Paste a key instead.')); },
@@ -1195,7 +1238,48 @@ $('#sheetBody').addEventListener('input', e => {
 $('#sheetBody').addEventListener('keydown', e => {
   if (e.key === 'Enter' && sheet && sheet.type === 'barcodeFail' && e.target.id === 'bf-code') { e.preventDefault(); ACT.lookupTyped(); }
 });
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && sheet) closeSheet(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (!$('#scanner').hidden) closeScanner(); else if (sheet) closeSheet(); } });
+
+// Sheet follows the finger 1:1 from the grabber or when scrolled to the top; on release,
+// project the flick's momentum and either settle back or dismiss downward.
+(() => {
+  const el = $('#sheetWrap .sheet');
+  let start = null, hist = [];
+  const project = v => (v / 1000) * 0.998 / (1 - 0.998);
+  el.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const fromGrab = e.target.closest('.grab');
+    if (!fromGrab && (el.scrollTop > 0 || e.target.closest('input,textarea,select,button,label,a,summary'))) return;
+    start = { y: e.clientY, id: e.pointerId, active: false, grab: !!fromGrab }; hist = [{ y: e.clientY, t: e.timeStamp }];
+  });
+  el.addEventListener('pointermove', e => {
+    if (!start || e.pointerId !== start.id) return;
+    const dy = e.clientY - start.y;
+    if (!start.active) {
+      if (dy > 8 || (start.grab && Math.abs(dy) > 4)) { start.active = true; el.classList.add('dragging'); try { el.setPointerCapture(e.pointerId); } catch (_) {} }
+      else if (dy < -8) { start = null; return; }
+      else return;
+    }
+    hist.push({ y: e.clientY, t: e.timeStamp }); if (hist.length > 6) hist.shift();
+    const off = dy >= 0 ? dy : -(Math.abs(dy) * 0.55 * 60) / (60 + 0.55 * Math.abs(dy));
+    el.style.transform = `translateY(${off}px)`;
+    e.preventDefault();
+  }, { passive: false });
+  const end = e => {
+    if (!start || e.pointerId !== start.id) return;
+    const was = start.active; start = null; el.classList.remove('dragging');
+    if (!was) return;
+    const a = hist[0], b = hist[hist.length - 1], dt = Math.max(1, b.t - a.t);
+    const v = (b.y - a.y) / dt * 1000;
+    const cur = parseFloat((el.style.transform.match(/-?[\d.]+/) || [0])[0]) || 0;
+    if (cur + project(v) > el.offsetHeight * 0.35) { el.style.transform = ''; closeSheet(); }
+    else el.style.transform = '';
+  };
+  el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+})();
+const topBar = document.querySelector('.top');
+const onScroll = () => topBar.classList.toggle('scrolled', window.scrollY > 4);
+window.addEventListener('scroll', onScroll, { passive: true }); onScroll();
 
 let toastT = 0, toastUndo = null;
 function toast(msg, undo) {
