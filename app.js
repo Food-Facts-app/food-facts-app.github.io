@@ -642,6 +642,8 @@ function renderWeight() {
   for (let i = 29; i >= 0; i--) { const k = shiftKey(tk, -i), w = num(state.days[k] && state.days[k].weight); if (w) pts.push({ x: 29 - i, k, w }); }
   const last = latestWeight();
   $('#wNow').innerHTML = `<strong>${last ? last.w.toFixed(1) : '—'}</strong><span>kg</span>`;
+  const ins = pts.length >= 2 ? weightInsights() : null;
+  $('#insBtn').hidden = !ins; if (ins) $('#insDot').className = ins.status;
   const pf = state.settings.profile;
   $('#pfLine').innerHTML = pf && pf.age && pf.height
     ? `<span>${fmt(pf.height)} cm · ${fmt(pf.age)} yrs · ${esc(actShort(pf.activity))}</span><em>Edit</em>`
@@ -719,6 +721,77 @@ function renderDates() {
   }
 }
 
+function weightInsights() {
+  const tk = todayKey(), pts = [];
+  for (let i = 29; i >= 0; i--) { const k = shiftKey(tk, -i), w = num(state.days[k] && state.days[k].weight); if (w) pts.push({ k, w }); }
+  if (pts.length < 2) return null;
+  const first = pts[0], last = pts[pts.length - 1];
+  const days = Math.max(1, Math.round((dateOf(last.k) - dateOf(first.k)) / 864e5));
+  const change = last.w - first.w, weekly = change / days * 7;
+  const pf = state.settings.profile || {}, rate = Number(pf.rate) || 0, G = goals();
+  const logged = [];
+  for (let k = first.k; k <= last.k; k = shiftKey(k, 1)) { const t = totals(dayEntries(k)); if (t.kcal >= 600) logged.push({ k, ...t, weekend: [0, 6].includes(dateOf(k).getDay()) }); }
+  const span = days + 1, mean = (a, f) => a.length ? a.reduce((s, x) => s + x[f], 0) / a.length : 0;
+  const avgK = mean(logged, 'kcal'), avgP = mean(logged, 'p');
+  const we = logged.filter(x => x.weekend), wd = logged.filter(x => !x.weekend);
+  const weekendJump = we.length && wd.length ? mean(we, 'kcal') - mean(wd, 'kcal') : 0;
+  const implied = change * 7700 / days;
+  const aim = rate < 0 ? 'lose' : rate > 0 ? 'gain' : 'maintain';
+  let status;
+  if (days < 7 || pts.length < 3) status = 'early';
+  else if (aim === 'lose') status = weekly <= -1.2 ? 'fast' : weekly <= Math.min(-0.1, rate * 0.4) ? 'great' : weekly < 0.15 ? 'slow' : 'off';
+  else if (aim === 'gain') status = weekly >= 0.8 ? 'fast' : weekly >= 0.1 ? 'great' : weekly > -0.15 ? 'slow' : 'off';
+  else status = Math.abs(weekly) <= 0.25 ? 'great' : 'off';
+  const kg = v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(1) + ' kg';
+  const day = k => dateOf(k).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  const up = change > 0, why = [], todo = [];
+  let headline;
+  if (status === 'great') {
+    headline = aim === 'lose' ? `Great work: you’re down ${Math.abs(change).toFixed(1)} kg in ${days} days, about ${Math.abs(weekly).toFixed(1)} kg a week. That’s a healthy, sustainable pace.`
+      : aim === 'gain' ? `Nice: you’re up ${change.toFixed(1)} kg in ${days} days, a steady pace for building.`
+      : `Well done: your weight has stayed steady (${kg(change)} in ${days} days). That’s exactly what maintaining looks like.`;
+    if (logged.length) why.push(`You averaged ${fmt(avgK)} kcal on the days you logged, close to your goal of ${fmt(G.kcal)}.`);
+    if (logged.length / span >= 0.7) why.push(`You logged food on ${logged.length} of ${span} days. Consistent logging is the habit that makes this work.`);
+    if (avgP >= G.p * 0.85 && logged.length) why.push(`Protein averaged ${fmt(avgP)} g a day, which keeps you full and protects muscle.`);
+    todo.push('Keep doing what you’re doing; no changes needed.');
+    todo.push('Judge progress by the 2-week trend, not single days. Small daily ups and downs are normal.');
+    if (aim === 'lose') todo.push('Every few kilos, update your weight in your profile so your goal stays accurate.');
+  } else if (status === 'early') {
+    headline = `Your weight changed ${kg(change)} between ${day(first.k)} and ${day(last.k)}, but that’s too short a window to read much into.`;
+    why.push('Body weight swings 1–2 kg from day to day with water, salt, carbs and the timing of meals and the bathroom.');
+    if (Math.abs(change) >= 1) why.push(`A ${Math.abs(change).toFixed(1)} kg change in ${days} day${days > 1 ? 's' : ''} is almost certainly mostly water, not fat.`);
+    todo.push('Weigh yourself 3–4 mornings a week, after the bathroom and before eating.');
+    todo.push('Give it two weeks before drawing conclusions; the trend is what matters.');
+  } else {
+    headline = status === 'fast' ? (aim === 'lose' ? `You’re losing quickly: ${kg(change)} in ${days} days, about ${Math.abs(weekly).toFixed(1)} kg a week.` : `You’re gaining quickly: ${kg(change)} in ${days} days.`)
+      : status === 'slow' ? `Progress is slower than your goal: ${kg(change)} in ${days} days.`
+      : `Your weight went ${up ? 'up' : 'down'} ${Math.abs(change).toFixed(1)} kg in ${days} days${aim === 'maintain' ? ', more than normal day-to-day swings' : aim === 'lose' ? ', the opposite of your goal' : ''}.`;
+    if (Math.abs(implied) > 1000 && (!logged.length || Math.abs((avgK - G.kcal) * (up ? 1 : -1)) < Math.abs(implied) * 0.6)) {
+      why.push(`${up ? 'Gaining' : 'Losing'} ${Math.abs(change).toFixed(1)} kg of fat in ${days} days would take about ${fmt(Math.abs(implied))} kcal a day ${up ? 'more' : 'less'} than you burn, far more than your logs show. Most of this is likely water, salt or food still being digested, not fat.`);
+      why.push(`It may also be a typo: check your weigh-ins on ${day(first.k)} (${first.w.toFixed(1)} kg) and ${day(last.k)} (${last.w.toFixed(1)} kg).`);
+    }
+    if (logged.length && up && avgK > G.kcal * 1.05) why.push(`You averaged ${fmt(avgK)} kcal on logged days, about ${fmt(avgK - G.kcal)} above your goal.`);
+    if (logged.length && !up && aim !== 'lose' && avgK < G.kcal * 0.9) why.push(`You averaged ${fmt(avgK)} kcal, about ${fmt(G.kcal - avgK)} below your goal.`);
+    if (logged.length / span < 0.6) why.push(`You logged food on ${logged.length} of ${span} days. Unlogged days often hold the extra calories.`);
+    if (up && weekendJump > 300) why.push(`Weekends averaged ${fmt(weekendJump)} kcal more than weekdays.`);
+    if (up && why.length < 3) why.push('Hidden calories are easy to miss: cooking oil, drinks, sauces and small snacks.');
+    if (up && pf.sex !== 'male' && why.length < 3) why.push('Water retention around your period can add 1–2 kg for a few days.');
+    if (up && why.length < 3) why.push('A salty or carb-heavy meal can add 1–2 kg of water overnight, and it passes within days.');
+    if (status === 'fast' && aim === 'lose') {
+      todo.push(`Eat a little more, around ${fmt(G.kcal + 200)} kcal a day; losing faster than about 1% of your weight a week can cost muscle.`);
+      todo.push(`Keep protein near ${fmt(G.p)} g a day.`);
+      todo.push('If you’re losing this fast without trying, check in with a doctor.');
+    } else {
+      todo.push(`Aim for about ${fmt(G.kcal)} kcal a day and log every day, including drinks and cooking oil.`);
+      if (logged.length && avgP < G.p * 0.8) todo.push(`Raise protein toward ${fmt(G.p)} g a day (you’re at about ${fmt(avgP)} g); it keeps hunger down.`);
+      todo.push('Add a daily 20–30 minute walk; it adds up over a week.');
+      if (todo.length < 3) todo.push('Don’t slash calories to “fix” a bad week. Small, steady changes work better.');
+    }
+  }
+  return { status, headline, why: why.slice(0, 3), todo: todo.slice(0, 3), change, weekly, days, avgK, logged: logged.length, span, goal: G.kcal, pts, aim, rate, avgP };
+}
+const INS_BADGE = { great: 'On track', early: 'Too early to tell', slow: 'Slower than planned', off: 'Off track', fast: 'Faster than planned' };
+
 /* ---------- sheets ---------- */
 let sheet = null;
 function openSheet(s) {
@@ -773,6 +846,28 @@ function productCalc(s) {
 }
 
 const SHEETS = {
+  insights: s => {
+    const d = s.d, great = d.status === 'great', who = typeof aiLabel === 'function' ? aiLabel() : 'Claude';
+    const per = (d.weekly > 0 ? '+' : d.weekly < 0 ? '−' : '') + Math.abs(d.weekly).toFixed(Math.abs(d.weekly) >= 1 ? 1 : 2) + ' kg';
+    return `<h2 id="sheetTitle">Your weight trend</h2>
+    <span class="badge ${d.status}">${INS_BADGE[d.status]}</span>
+    <p class="ins-head">${esc(d.headline)}</p>
+    <div class="ins-stats">
+      <div><b>${d.change > 0 ? '+' : d.change < 0 ? '−' : ''}${Math.abs(d.change).toFixed(1)} kg</b><small>in ${d.days} days</small></div>
+      <div><b>${per}</b><small>per week</small></div>
+      <div><b>${d.logged ? fmt(d.avgK) : '—'}</b><small>avg kcal · goal ${fmt(d.goal)}</small></div>
+      <div><b>${d.logged}/${d.span}</b><small>days with food logged</small></div>
+    </div>
+    ${d.why.length ? `<p class="faq-h">${great ? 'WHAT’S WORKING' : 'WHY IT MAY HAVE HAPPENED'}</p><ul class="ins-list">${d.why.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+    <p class="faq-h">${great ? 'KEEP IT GOING' : 'WHAT TO DO NEXT'}</p>
+    <ul class="ins-list todo">${d.todo.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+    ${s.ai ? `<div class="ins-ai"><h3>FROM ${esc(who.toUpperCase())}</h3><p>${esc(s.ai.headline || '')}</p><ul>${[...(s.ai.why || []), ...(s.ai.todo || [])].slice(0, 6).map(x => `<li>${esc(String(x))}</li>`).join('')}</ul></div>` : ''}
+    ${s.busy ? '<div class="spin" aria-hidden="true"></div><p class="center">Asking for a personal take…</p>' : ''}
+    ${!s.ai && !s.busy ? `<button class="alt-link" data-act="insightsAI">Ask ${esc(who)} for a personal take</button>` : ''}
+    <p class="ins-note">These are estimates from your own logs, not medical advice.</p>
+    <div class="sheet-foot"><button class="btn primary" data-act="close">Done</button></div>`;
+  },
+
   profile: s => {
     const pf = s.pf, choice = (act, v, t, d, on) => `<button class="choice" data-act="${act}" data-v="${v}" aria-pressed="${on}"><span class="ct"><b>${t}</b>${d ? `<small>${d}</small>` : ''}</span><span class="ck"></span></button>`;
     return `<h2 id="sheetTitle">About you</h2>
@@ -1097,6 +1192,24 @@ function addWithUndo(list, msg) {
 const cloneEntry = (e, meal) => ({ ...e, id: uid(), t: Date.now(), meal: meal || e.meal || 'snack' });
 
 const ACT = {
+  insights() { const d = weightInsights(); if (!d) return toast('Log your weight on at least two days to see insights.'); openSheet({ type: 'insights', d }); },
+  async insightsAI() {
+    const s = sheet; if (!s || s.type !== 'insights') return;
+    const why = aiAvailable(false); if (why) return toast(why);
+    s.busy = true; drawSheet();
+    const d = s.d, pf = state.settings.profile || {};
+    const payload = { goal: d.aim, targetKgPerWeek: d.rate, dailyCalorieGoal: d.goal, proteinGoal: goals().p, profile: { sex: pf.sex, age: pf.age, heightCm: pf.height, activity: actShort ? actShort(pf.activity) : pf.activity },
+      weighIns: d.pts.map(p => ({ date: p.k, kg: p.w })), averageLoggedCalories: Math.round(d.avgK), averageLoggedProtein: Math.round(d.avgP), daysLogged: d.logged, daysInWindow: d.span };
+    const prompt = `You are a supportive, evidence-based nutrition coach inside a calorie-tracking app. Here is one person's data from the last 30 days: ${JSON.stringify(payload)}
+Explain briefly why their weight changed the way it did and what to do next. If the trend matches their goal, praise them specifically and warmly. Be kind and concrete, never shaming, no medical diagnosis. When changes are fast, explain water-weight fluctuation. Plain language, short sentences.
+Reply with only JSON: {"headline":"one encouraging sentence","why":["up to 3 short points"],"todo":["up to 3 short actionable points"]}`;
+    try {
+      const res = await askJSON(prompt, null, 'default');
+      if (sheet !== s) return;
+      s.ai = { headline: String((res && res.headline) || '').slice(0, 240), why: (Array.isArray(res && res.why) ? res.why : []).slice(0, 3).map(x => String(x).slice(0, 240)), todo: (Array.isArray(res && res.todo) ? res.todo : []).slice(0, 3).map(x => String(x).slice(0, 240)) };
+    } catch (e) { if (sheet !== s) return; const t = aiErrorText(e); if (t) toast(t); }
+    s.busy = false; drawSheet();
+  },
   mealCam() { openCamera('meal'); },
   labelCam() { openCamera('label'); },
   snap() { snapPhoto(); },
@@ -1457,6 +1570,8 @@ function pickChoice(b, key, v) {
   };
   card.addEventListener('pointerup', end); card.addEventListener('pointercancel', end);
 })();
+
+document.addEventListener('touchstart', () => {}, { passive: true });
 
 render();
 renderAI();
