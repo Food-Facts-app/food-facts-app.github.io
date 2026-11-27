@@ -465,6 +465,55 @@ body::before{content:"";position:fixed;inset:-20vmax;z-index:-1;pointer-events:n
   .sheet{animation:none;transition:opacity .2s}
   .sheet-wrap.closing .sheet{transform:none;opacity:0}
 }
+
+/* dates: large title with a native date picker, plus a swipeable strip of days */
+.daynav{display:flex;flex-direction:column;align-items:stretch;gap:12px}
+.day-head{display:flex;align-items:flex-end;justify-content:space-between;gap:10px}
+.day-title{position:relative;display:flex;flex-direction:column;gap:1px;min-width:0;cursor:pointer}
+.day-title h1,.daynav .day-title h1{margin:0;font-family:var(--font-display);font-size:30px;font-weight:800;letter-spacing:-.03em;line-height:1.1;text-align:left;display:flex;align-items:center;gap:8px}
+.day-title h1::after{content:"";width:8px;height:8px;border-right:2.5px solid var(--muted);border-bottom:2.5px solid var(--muted);transform:translateY(-3px) rotate(45deg);flex:none}
+.day-title span{font-size:13px;color:var(--muted);font-weight:600}
+.date-input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:16px;border:0;padding:0;-webkit-appearance:none;appearance:none}
+.today-pill{flex:none;font-weight:700;color:var(--ring-b)}
+.date-strip{position:relative;display:flex;gap:6px;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:none;padding:2px;margin:0 -2px;
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 12px,#000 calc(100% - 12px),transparent);mask-image:linear-gradient(90deg,transparent,#000 12px,#000 calc(100% - 12px),transparent)}
+.date-strip::-webkit-scrollbar{display:none}
+.ds{flex:0 0 calc((100% - 36px) / 7);min-width:42px;scroll-snap-align:center;display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 0 7px;border-radius:18px;border:1px solid transparent;background:none;color:var(--ink);transition:transform .1s ease-out,background .2s}
+.ds:active{transform:scale(.94)}
+.ds small{font-size:11px;font-weight:600;color:var(--muted);letter-spacing:.02em}
+.ds b{font-size:16px;font-weight:700;width:34px;height:34px;display:grid;place-items:center;border-radius:50%;font-variant-numeric:tabular-nums;transition:background .2s,color .2s}
+.ds i{width:5px;height:5px;border-radius:50%;background:transparent}
+.ds i.on{background:var(--ring-b)}
+.ds i.over{background:var(--over)}
+.ds.today b{color:var(--ring-b)}
+.ds[aria-current="date"]{background:var(--glass);border-color:var(--glass-edge);box-shadow:var(--shadow);-webkit-backdrop-filter:blur(20px) saturate(170%);backdrop-filter:blur(20px) saturate(170%)}
+.ds[aria-current="date"] b{background:linear-gradient(150deg,#FF8A3D,#E8590C);color:#fff;box-shadow:0 4px 10px rgba(232,89,12,.3)}
+.summary{touch-action:pan-y;transition:transform .35s cubic-bezier(.2,.9,.25,1)}
+.summary.swiping{transition:none}
+
+/* "You" line on the weight card */
+.pf-line{display:flex;align-items:center;gap:8px;width:100%;margin-top:12px;padding:10px 12px;border-radius:14px;border:0;background:var(--fill);color:var(--ink);font-size:13.5px;font-weight:600;text-align:left}
+.pf-line span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pf-line em{font-style:normal;color:var(--ring-b);font-weight:700;flex:none}
+
+/* profile sheet */
+.choice-list{display:flex;flex-direction:column;background:var(--card-in-sheet);border:1px solid var(--hairline);border-radius:18px;overflow:hidden;margin-bottom:16px}
+.choice{display:flex;align-items:center;gap:12px;width:100%;padding:12px 14px;border:0;background:none;text-align:left;color:var(--ink);position:relative}
+.choice+.choice::before{content:"";position:absolute;top:0;left:14px;right:0;height:1px;background:var(--hairline)}
+.choice .ct{flex:1;min-width:0}
+.choice .ct b{display:block;font-size:15px}
+.choice .ct small{display:block;color:var(--muted);font-size:13px;margin-top:1px}
+.choice .ck{width:22px;height:22px;border-radius:50%;border:2px solid var(--fill-2);flex:none;display:grid;place-items:center;transition:background .2s,border-color .2s}
+.choice[aria-pressed="true"] .ck{background:linear-gradient(150deg,#FF8A3D,#E8590C);border-color:transparent}
+.choice[aria-pressed="true"] .ck::after{content:"";width:6px;height:10px;border-right:2.5px solid #fff;border-bottom:2.5px solid #fff;transform:translateY(-1px) rotate(45deg)}
+.pf-out{background:var(--card-in-sheet);border:1px solid var(--hairline);border-radius:18px;padding:16px;margin-bottom:6px}
+.pf-out .big{display:flex;align-items:baseline;gap:6px}
+.pf-out .big strong{font-family:var(--font-display);font-size:36px;font-weight:800;letter-spacing:-.03em;background:linear-gradient(135deg,var(--ring-a),var(--ring-b));-webkit-background-clip:text;background-clip:text;color:transparent}
+.pf-out .big span{color:var(--muted);font-weight:600}
+.pf-out p{margin:6px 0 0!important;font-size:13.5px}
+.pf-card{background:var(--card-in-sheet);border:1px solid var(--hairline);border-radius:18px;padding:14px;margin-bottom:14px;display:flex;flex-direction:column;gap:10px}
+.pf-card p{margin:0!important;font-size:14px;color:var(--ink)!important}
+.pf-card small{color:var(--muted)}
 </style>
 </head>
 <body>
@@ -476,9 +525,11 @@ body::before{content:"";position:fixed;inset:-20vmax;z-index:-1;pointer-events:n
   </header>
 
   <nav class="daynav" aria-label="Day">
-    <button class="round" data-act="prevDay" aria-label="Previous day">‹</button>
-    <h1 id="dayTitle">Today</h1>
-    <button class="round" data-act="nextDay" id="nextDay" aria-label="Next day">›</button>
+    <div class="day-head">
+      <div class="day-title"><h1 id="dayTitle">Today</h1><span id="daySub"></span><input type="date" id="datePick" class="date-input" aria-label="Pick a date"></div>
+      <button class="ghost today-pill" data-act="goToday" id="todayBtn" hidden>Today</button>
+    </div>
+    <div class="date-strip" id="dateStrip" aria-label="Days"></div>
   </nav>
 
   <section class="summary" aria-label="Day summary">
@@ -532,8 +583,9 @@ body::before{content:"";position:fixed;inset:-20vmax;z-index:-1;pointer-events:n
   </section>
 
   <section class="wcard" aria-label="Weight">
-    <h2 class="sec-h">Weight <span id="wDelta"></span></h2>
+    <h2 class="sec-h">You <span id="wDelta"></span></h2>
     <div class="w-top"><div class="w-now num" id="wNow"><strong>—</strong><span>kg</span></div><button class="chip" data-act="logWeight">Log weight</button></div>
+    <button class="pf-line" data-act="profile" id="pfLine"></button>
     <div id="wChart"></div>
     <div id="wSuggest"></div>
   </section>

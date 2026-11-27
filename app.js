@@ -520,8 +520,7 @@ function render() {
   const k = state.selected, entries = dayEntries(k), t = totals(entries);
   const goal = num(state.settings.goal, 2000) || 2000;
   $('#goalBtn').textContent = 'Goal ' + fmt(goal);
-  $('#dayTitle').textContent = dayLabel(k);
-  $('#nextDay').disabled = k >= todayKey();
+  renderDates();
 
   // summary (updated in place so the rings and numbers animate)
   const G = goals(), over = t.kcal > goal, diff = goal - t.kcal;
@@ -600,6 +599,10 @@ function renderWeight() {
   for (let i = 29; i >= 0; i--) { const k = shiftKey(tk, -i), w = num(state.days[k] && state.days[k].weight); if (w) pts.push({ x: 29 - i, k, w }); }
   const last = latestWeight();
   $('#wNow').innerHTML = `<strong>${last ? last.w.toFixed(1) : '—'}</strong><span>kg</span>`;
+  const pf = state.settings.profile;
+  $('#pfLine').innerHTML = pf && pf.age && pf.height
+    ? `<span>${fmt(pf.height)} cm · ${fmt(pf.age)} yrs · ${esc(actShort(pf.activity))}</span><em>Edit</em>`
+    : '<span>Add your height, age and how much you move</span><em>Set up</em>';
   const dEl = $('#wDelta');
   if (pts.length >= 2) {
     const d = pts[pts.length - 1].w - pts[0].w;
@@ -628,6 +631,49 @@ function renderWeight() {
     $('#wSuggest').innerHTML = `<div class="suggest"><p>Over the last two weeks you averaged <b>${fmt(s.avgIn)} kcal</b> a day and your weight moved <b>${ch > 0 ? '+' : ch < 0 ? '−' : ''}${Math.abs(ch).toFixed(1)} kg a week</b>. That puts your maintenance near ${fmt(s.tdee)} kcal. To ${esc(rateTxt)}, about <b>${fmt(s.target)} kcal</b> a day fits.</p>
       <div class="sheet-foot"><button class="btn" data-act="dismissSuggest">Not now</button><button class="btn primary" data-act="useSuggest" data-v="${s.target}">Use ${fmt(s.target)} kcal</button></div></div>`;
   } else $('#wSuggest').innerHTML = '';
+}
+
+const ACT_SHORT = { 1.2: 'Mostly sitting', 1.375: 'Lightly active', 1.55: 'Active', 1.725: 'Very active', 1.9: 'Athlete' };
+const ACT_DESC = { 1.2: 'Desk job, little walking', 1.375: 'Daily walks or 1–2 workouts a week', 1.55: '3–5 workouts a week', 1.725: 'Hard training 6–7 days a week', 1.9: 'Physical job plus training' };
+function actShort(v) { return ACT_SHORT[Number(v)] || 'Lightly active'; }
+function profileDraft() {
+  const pf = { sex: 'female', activity: 1.375, rate: 0, ...(state.settings.profile || {}) };
+  const lw = latestWeight(); if (lw) pf.weight = lw.w;
+  return pf;
+}
+function openProfile() { openSheet({ type: 'profile', pf: profileDraft() }); }
+function profileOut(pf) {
+  const r = calcTdee(pf);
+  if (!r) return '<p style="margin:0">Fill in your age, height and weight to see your daily goal.</p>';
+  return `<div class="big"><strong class="num">${fmt(r.target)}</strong><span>kcal a day</span></div>
+    <p class="num">Maintenance about ${fmt(r.tdee)} kcal · Protein ${fmt(r.protein)} g a day</p>
+    ${r.clamped ? `<p>We don’t suggest going below ${fmt(r.floor)} kcal; a slower pace is easier to keep.</p>` : ''}`;
+}
+function maybeAskProfile(delay) {
+  let asked = false; try { asked = localStorage.getItem('platecount.profileAsked') === '1'; } catch (e) {}
+  if (asked || (state.settings.profile && state.settings.profile.age)) return;
+  setTimeout(() => { if (!sheet && !(state.settings.profile && state.settings.profile.age)) openProfile(); }, delay || 350);
+}
+let lastStripSel = null;
+function renderDates() {
+  const k = state.selected, tk = todayKey(), goal = num(state.settings.goal, 2000) || 2000, d = dateOf(k);
+  $('#dayTitle').textContent = k === tk ? 'Today' : k === shiftKey(tk, -1) ? 'Yesterday' : d.toLocaleDateString('en-GB', { weekday: 'long' });
+  $('#daySub').textContent = d.toLocaleDateString('en-GB', { weekday: k === tk || k === shiftKey(tk, -1) ? 'long' : undefined, day: 'numeric', month: 'long', year: d.getFullYear() !== new Date().getFullYear() ? 'numeric' : undefined });
+  $('#todayBtn').hidden = k === tk;
+  const pick = $('#datePick'); pick.max = tk; if (pick.value !== k) pick.value = k;
+  let start = shiftKey(tk, -27), end = tk;
+  if (k < start) { start = shiftKey(k, -3); end = shiftKey(k, 24) < tk ? shiftKey(k, 24) : tk; }
+  const html = [];
+  for (let x = start; x <= end; x = shiftKey(x, 1)) {
+    const kc = totals(dayEntries(x)).kcal, dx = dateOf(x);
+    html.push(`<button class="ds${x === tk ? ' today' : ''}" data-act="selDay" data-d="${x}"${x === k ? ' aria-current="date"' : ''} aria-label="${esc(dayLabel(x))}${kc ? ', ' + fmt(kc) + ' kcal' : ''}"><small>${dx.toLocaleDateString('en-GB', { weekday: 'short' }).slice(0, 3)}</small><b>${dx.getDate()}</b><i class="${kc ? (kc > goal * 1.05 ? 'over' : 'on') : ''}"></i></button>`);
+  }
+  const strip = $('#dateStrip'); strip.innerHTML = html.join('');
+  if (lastStripSel !== k) {
+    const first = lastStripSel === null; lastStripSel = k;
+    const sel = strip.querySelector('[aria-current]');
+    if (sel) requestAnimationFrame(() => strip.scrollTo({ left: sel.offsetLeft - strip.clientWidth / 2 + sel.offsetWidth / 2, behavior: first || reduceMotion ? 'auto' : 'smooth' }));
+  }
 }
 
 /* ---------- sheets ---------- */
@@ -684,6 +730,27 @@ function productCalc(s) {
 }
 
 const SHEETS = {
+  profile: s => {
+    const pf = s.pf, choice = (act, v, t, d, on) => `<button class="choice" data-act="${act}" data-v="${v}" aria-pressed="${on}"><span class="ct"><b>${t}</b>${d ? `<small>${d}</small>` : ''}</span><span class="ck"></span></button>`;
+    return `<h2 id="sheetTitle">About you</h2>
+    <p>Used to work out how many calories and how much protein you need a day. It stays private.</p>
+    <div class="seg two" role="group" aria-label="Sex for the formula">
+      <button data-act="pfSex" data-v="female" aria-pressed="${pf.sex !== 'male'}">Female</button><button data-act="pfSex" data-v="male" aria-pressed="${pf.sex === 'male'}">Male</button>
+    </div>
+    <div class="pair three" style="margin-bottom:18px">
+      <label for="p-age">Age<span class="field"><input class="in num" id="p-age" data-f="pf-age" inputmode="numeric" value="${esc(pf.age || '')}" placeholder="30"><em>yrs</em></span></label>
+      <label for="p-height">Height<span class="field"><input class="in num" id="p-height" data-f="pf-height" inputmode="numeric" value="${esc(pf.height || '')}" placeholder="170"><em>cm</em></span></label>
+      <label for="p-weight">Weight<span class="field"><input class="in num" id="p-weight" data-f="pf-weight" inputmode="decimal" value="${esc(pf.weight || '')}" placeholder="70"><em>kg</em></span></label>
+    </div>
+    <p class="faq-h">HOW MUCH DO YOU MOVE?</p>
+    <div class="choice-list" role="group" aria-label="Activity">${ACTIVITY.map(([v]) => choice('pfAct', v, ACT_SHORT[v], ACT_DESC[v], Number(pf.activity || 1.375) === v)).join('')}</div>
+    <p class="faq-h">YOUR GOAL</p>
+    <div class="choice-list" role="group" aria-label="Goal">${RATES.map(([v, l]) => choice('pfRate', v, l, '', Number(pf.rate || 0) === v)).join('')}</div>
+    <div class="pf-out" id="pfOut">${profileOut(pf)}</div>
+    <p style="font-size:12.5px">A starting point from the Mifflin-St Jeor formula. Log your weight a few times a week and Plate Count fine-tunes it after two weeks.</p>
+    <div class="sheet-foot"><button class="btn" data-act="profileLater">Not now</button><button class="btn primary" data-act="saveProfile">Save and set my goal</button></div>`;
+  },
+
   help: () => {
     const step = (bg, n, t, d) => `<li><span class="hi" style="background:${bg}">${n}</span><div><b>${t}</b><span>${d}</span></div></li>`;
     const qa = (q, a) => `<details><summary>${q}</summary><p>${a}</p></details>`;
@@ -706,7 +773,8 @@ const SHEETS = {
       ${qa('Where is my data stored?', 'Only on this phone, in this browser. Nothing is stored on a server. Photos and descriptions go only to the AI you chose, and barcodes only to Open Food Facts.')}
       ${qa('How do I move to a new phone?', 'Open “Backup & data” at the bottom, tap “Download backup”, and send the file to your new phone. There, open Plate Count, go to “Backup & data” and tap “Restore from backup”.')}
       ${qa('Does it work offline?', 'Yes for viewing and editing your log, quick calories, “Add again” and barcodes you’ve scanned before. AI estimates and new barcode lookups need a connection.')}
-      ${qa('How is my calorie goal worked out?', 'Under Goal › “Work it out for me”, the app uses the Mifflin-St Jeor formula with your activity level and target pace, and never suggests below 1,200 kcal (women) or 1,500 kcal (men). With two weeks of weigh-ins and food logs, it fine-tunes the goal from your real trend.')}
+      ${qa('Where do I enter my height, weight and exercise?', 'Tap the line under your weight in the “You” card, or Goal › Set up my profile. Pick how much you move, from mostly sitting to athlete, and your goal pace, and Plate Count sets your daily calories and protein.')}
+      ${qa('How is my calorie goal worked out?', 'From your profile, the app uses the Mifflin-St Jeor formula with your activity level and target pace, and never suggests below 1,200 kcal (women) or 1,500 kcal (men). With two weeks of weigh-ins and food logs, it fine-tunes the goal from your real trend.')}
       ${qa('How do I add it to my home screen?', 'Open the site in Safari, tap the Share button, then “Add to Home Screen”. It opens full screen with its own icon.')}
       ${qa('How do I remove my AI key?', 'Tap the AI button at the top, then “Disconnect”. The key is deleted from this phone.')}
       ${qa('Is this medical advice?', 'No. Plate Count gives estimates to help you notice what you eat. For medical or dietary needs, talk to a doctor or dietitian.')}
@@ -894,22 +962,11 @@ const SHEETS = {
   settings: s => {
     const pf = s.pf;
     return `<h2 id="sheetTitle">Daily goals</h2>
-    <details class="tdee" ${s.tdeeOpen ? 'open' : ''}><summary>Work it out for me</summary>
-      <div class="seg two" role="group" aria-label="Sex for the formula">
-        <button data-act="sex" data-v="female" aria-pressed="${pf.sex !== 'male'}">Female</button><button data-act="sex" data-v="male" aria-pressed="${pf.sex === 'male'}">Male</button>
-      </div>
-      <div class="pair three">
-        <label for="t-age">Age<span class="field"><input class="in num" id="t-age" data-f="pf-age" inputmode="numeric" value="${esc(pf.age || '')}"><em>yrs</em></span></label>
-        <label for="t-h">Height<span class="field"><input class="in num" id="t-h" data-f="pf-height" inputmode="numeric" value="${esc(pf.height || '')}"><em>cm</em></span></label>
-        <label for="t-w">Weight<span class="field"><input class="in num" id="t-w" data-f="pf-weight" inputmode="decimal" value="${esc(pf.weight || '')}"><em>kg</em></span></label>
-      </div>
-      <label class="lbl" for="t-act">How active are you?</label>
-      <select class="in" id="t-act" data-f="pf-activity">${ACTIVITY.map(([v, l]) => `<option value="${v}" ${Number(pf.activity || 1.375) === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
-      <label class="lbl" for="t-rate">Your goal</label>
-      <select class="in" id="t-rate" data-f="pf-rate">${RATES.map(([v, l]) => `<option value="${v}" ${Number(pf.rate || 0) === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
-      <p class="tdee-out" id="tdeeOut">${tdeeText(pf)}</p>
-      <button class="btn" style="width:100%" data-act="useTdee">Use these numbers</button>
-    </details>
+    <div class="pf-card">${(() => { const p = state.settings.profile, r = p && calcTdee(p);
+      return r ? `<p>Based on your profile (${fmt(p.height)} cm, ${fmt(p.weight)} kg, ${esc(actShort(p.activity).toLowerCase())}), about <b>${fmt(r.target)} kcal</b> a day fits your goal.</p>`
+        : '<p>Tell Plate Count your height, weight, age and how much you move, and it suggests a goal for you.</p>'; })()}
+      <button class="btn" data-act="profile">${state.settings.profile && state.settings.profile.age ? 'Edit my profile' : 'Set up my profile'}</button>
+    </div>
     <div class="stack">
       <div><label class="lbl" for="s-goal">Calories per day</label><span class="field"><input class="in num" id="s-goal" data-f="goal" inputmode="numeric" value="${esc(s.goal)}"><em>kcal</em></span></div>
       <p style="margin:0">Leave the macros empty to use a balanced split of your calories: 25% protein, 45% carbs, 30% fat.</p>
@@ -995,6 +1052,23 @@ function addWithUndo(list, msg) {
 const cloneEntry = (e, meal) => ({ ...e, id: uid(), t: Date.now(), meal: meal || e.meal || 'snack' });
 
 const ACT = {
+  profile() { openProfile(); },
+  profileLater() { try { localStorage.setItem('platecount.profileAsked', '1'); } catch (e) {} closeSheet(); },
+  pfSex(b) { pickChoice(b, 'sex', b.dataset.v); },
+  pfAct(b) { pickChoice(b, 'activity', Number(b.dataset.v)); },
+  pfRate(b) { pickChoice(b, 'rate', Number(b.dataset.v)); },
+  saveProfile() {
+    const pf = sheet.pf, r = calcTdee(pf);
+    if (!r) return toast('Fill in your age, height and weight.');
+    const profile = { sex: pf.sex === 'male' ? 'male' : 'female', age: parseNum(pf.age), height: parseNum(pf.height), weight: r1(parseNum(pf.weight)), activity: Number(pf.activity) || 1.375, rate: Number(pf.rate) || 0 };
+    state.settings = { ...state.settings, goal: r.target, protein: r.protein, carbs: 0, fat: 0, profile };
+    saveSettings();
+    const tk = todayKey(); if (!num(state.days[tk] && state.days[tk].weight)) setDayWeight(tk, profile.weight);
+    try { localStorage.setItem('platecount.profileAsked', '1'); } catch (e) {}
+    closeSheet(); render(); toast(`Goal set: ${fmt(r.target)} kcal a day`);
+  },
+  goToday() { state.selected = todayKey(); render(); },
+
   help() { openSheet({ type: 'help' }); },
   connect() { openConnect(); },
   pickProv(b) { const p = b.dataset.p; sheet.sel = p; sheet.key = ai.provider === p ? ai.key : ''; sheet.model = ai.provider === p ? ai.model : ''; sheet.models = null; sheet.status = ''; drawSheet(); if (sheet.key) checkKey(); },
@@ -1003,9 +1077,9 @@ const ACT = {
   useAI() {
     if (!sheet.model) return toast('Pick a model.');
     ai = { provider: sheet.sel, key: sheet.key.trim(), model: sheet.model }; saveAIConfig();
-    closeSheet(); toast('Connected to ' + PROVIDERS[ai.provider].name);
+    closeSheet(); toast('Connected to ' + PROVIDERS[ai.provider].name); maybeAskProfile();
   },
-  skipConnect() { if (!aiReady()) { try { localStorage.setItem('platecount.skipConnect', '1'); } catch (e) {} } closeSheet(); },
+  skipConnect() { if (!aiReady()) { try { localStorage.setItem('platecount.skipConnect', '1'); } catch (e) {} } closeSheet(); maybeAskProfile(); },
   disconnect() { ai = {}; saveAIConfig(); try { localStorage.removeItem('platecount.skipConnect'); } catch (e) {} closeSheet(); toast('AI disconnected. Your key was removed from this phone.'); },
   scan() { openScanner(); },
   closeScan() { closeScanner(); },
@@ -1051,7 +1125,10 @@ const ACT = {
   saveWeight() {
     const kg = parseNum(sheet.kg);
     if (kg < 25 || kg > 400) return toast('Enter your weight in kg.');
-    setDayWeight(state.selected, r1(kg)); closeSheet(); toast('Weight saved');
+    setDayWeight(state.selected, r1(kg));
+    const lw = latestWeight();
+    if (state.settings.profile && lw && lw.k === state.selected) { state.settings = { ...state.settings, profile: { ...state.settings.profile, weight: r1(kg) } }; saveSettings(); }
+    closeSheet(); toast('Weight saved');
   },
   deleteWeight() { setDayWeight(state.selected, 0); closeSheet(); toast('Weight removed'); },
   quick() { openSheet({ type: 'quick', meal: state.selected === todayKey() ? mealForNow() : 'snack' }); },
@@ -1228,9 +1305,10 @@ $('#sheetBody').addEventListener('input', e => {
     else if (f === 'grams') sheet.grams = parseNum(el.value);
     else sheet.product.per100[f] = parseNum(el.value);
     updateProductCalc();
-  } else if (sheet.type === 'settings' && f.startsWith('pf-')) {
+  } else if ((sheet.type === 'settings' || sheet.type === 'profile') && f.startsWith('pf-')) {
     sheet.pf[f.slice(3)] = el.value;
     const o = $('#tdeeOut'); if (o) o.innerHTML = tdeeText(sheet.pf);
+    const po = $('#pfOut'); if (po) po.innerHTML = profileOut(sheet.pf);
   } else {
     sheet[f] = el.value;
   }
@@ -1296,6 +1374,39 @@ document.addEventListener('visibilitychange', () => {
   const t = todayKey(); if (t !== lastToday) { if (state.selected === lastToday) state.selected = t; lastToday = t; render(); }
 });
 
+
+function pickChoice(b, key, v) {
+  sheet.pf[key] = v;
+  b.parentElement.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+  const po = $('#pfOut'); if (po) po.innerHTML = profileOut(sheet.pf);
+}
+(() => {
+  const pick = $('#datePick');
+  pick.addEventListener('click', () => { try { pick.showPicker && pick.showPicker(); } catch (e) {} });
+  pick.addEventListener('change', () => {
+    const v = pick.value; if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return;
+    state.selected = v > todayKey() ? todayKey() : v; render();
+  });
+  // swipe the summary card left/right to move between days
+  const card = document.querySelector('.summary'); let sx = null, sy = 0, live = false;
+  card.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') return; sx = e.clientX; sy = e.clientY; live = false; });
+  card.addEventListener('pointermove', e => {
+    if (sx === null) return;
+    const dx = e.clientX - sx, dy = e.clientY - sy;
+    if (!live) { if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.3) { live = true; card.classList.add('swiping'); } else if (Math.abs(dy) > 10) { sx = null; return; } else return; }
+    const atEnd = dx < 0 && state.selected >= todayKey();
+    const off = atEnd ? -(Math.abs(dx) * 0.55 * 80) / (80 + 0.55 * Math.abs(dx)) : dx;
+    card.style.transform = `translateX(${off}px)`;
+  });
+  const end = e => {
+    if (sx === null) return;
+    const dx = e.clientX - sx; sx = null; card.classList.remove('swiping'); card.style.transform = '';
+    if (!live) return;
+    if (dx > 70) ACT.prevDay(); else if (dx < -70 && state.selected < todayKey()) ACT.nextDay();
+  };
+  card.addEventListener('pointerup', end); card.addEventListener('pointercancel', end);
+})();
+
 render();
 renderAI();
 initStore();
@@ -1303,6 +1414,7 @@ initStore();
   const handled = await finishOpenRouterLogin();
   let skipped = false; try { skipped = localStorage.getItem('platecount.skipConnect') === '1'; } catch (e) {}
   if (!handled && !aiReady() && !skipped) openConnect();
+  else if (!handled) maybeAskProfile(500);
 })();
 if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 })();
