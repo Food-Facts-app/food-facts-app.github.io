@@ -49,13 +49,31 @@ function setDayWeight(k, w) {
 
 /* ---------- AI connection: bring your own AI ---------- */
 const AI_KEY = 'platecount.ai';
-const CLAUDE_PAGE = 'https://claude.ai/artifact/Y2EtS2UhM6TQVsBKA8vfAS';
 const PROVIDERS = {
-  openrouter: { name: 'OpenRouter', short: 'OR', tag: 'Easiest', blurb: 'One login for GPT, Gemini, Claude, Llama and more. Pay-as-you-go credits on your OpenRouter account, and some models are free.', keyUrl: 'https://openrouter.ai/settings/keys' },
+  puter: { name: 'Puter', short: 'P', tag: 'Free, no key', blurb: 'Sign in with a free Puter account. It includes a monthly AI allowance, so there is no key to find and nothing to pay.' },
+  openrouter: { name: 'OpenRouter', short: 'OR', tag: 'Free models', blurb: 'One login for GPT, Gemini, Claude, Llama and more. Pay-as-you-go credits on your OpenRouter account, and some models are free.', keyUrl: 'https://openrouter.ai/settings/keys' },
   gemini: { name: 'Google Gemini', short: 'G', tag: 'Free tier', blurb: 'Use a Gemini API key from Google AI Studio. Google offers a free tier with daily limits.', keyUrl: 'https://aistudio.google.com/app/apikey' },
-  openai: { name: 'OpenAI', short: 'O', tag: '', blurb: 'Use an OpenAI API key. Billed to your OpenAI platform account, which is separate from a ChatGPT subscription.', keyUrl: 'https://platform.openai.com/api-keys' },
-  anthropic: { name: 'Anthropic', short: 'A', tag: '', blurb: 'Use a Claude API key from the Claude Console. Billed to that account, separate from a Claude subscription.', keyUrl: 'https://console.anthropic.com/settings/keys' }
+  openai: { name: 'OpenAI', short: 'O', tag: 'Paid', blurb: 'Use an OpenAI API key. Billed to your OpenAI platform account, which is separate from a ChatGPT subscription.', keyUrl: 'https://platform.openai.com/api-keys' },
+  anthropic: { name: 'Anthropic', short: 'A', tag: 'Paid', blurb: 'Use a Claude API key from the Claude Console. Billed to that account, separate from a Claude subscription.', keyUrl: 'https://console.anthropic.com/settings/keys' }
 };
+const PUTER_MODELS = [
+  { id: 'gemini-3.5-flash', name: 'Gemini 3.5 Flash · fast and good with photos' },
+  { id: 'gemini-3.5-flash-lite', name: 'Gemini 3.5 Flash Lite · uses the least allowance' },
+  { id: 'gemini-2.5-flash', name: 'Gemini 2.5 Flash' }
+];
+/* Puter: users sign in with their own free Puter account, which pays for their AI use. The script loads only for people who pick it. */
+let puterLoad = null;
+function loadPuter() {
+  if (window.puter) return Promise.resolve(window.puter);
+  if (!puterLoad) puterLoad = new Promise((res, rej) => {
+    const el = document.createElement('script'); el.src = 'https://js.puter.com/v2/';
+    el.onload = () => { if (window.puter) { window.puter.quiet = true; res(window.puter); } else rej(new AIError('network')); };
+    el.onerror = () => { puterLoad = null; el.remove(); rej(new AIError('network', 'Couldn’t load Puter.')); };
+    document.head.appendChild(el);
+  });
+  return puterLoad;
+}
+async function puterSignedIn() { try { const p = await loadPuter(); return !!(p.auth && await p.auth.isSignedIn()); } catch (e) { return false; } }
 const ANTHROPIC_MODELS = [
   { id: 'claude-opus-5-5', name: 'Claude Opus 5.5 · most accurate' },
   { id: 'claude-sonnet-5-5', name: 'Claude Sonnet 5.5 · balanced' },
@@ -165,6 +183,25 @@ const CALL = {
     if (!c || !c.content) throw new AIError('refused', (b && b.promptFeedback && b.promptFeedback.blockReason) || '');
     return (c.content.parts || []).map(p => p.text || '').join('');
   },
+  async puter(prompt, img, signal, image) {
+    const p = await loadPuter();
+    const opts = { model: ai.model, normalize: true, signal };
+    const text = SYSTEM + '\n\n' + prompt;
+    let r;
+    try {
+      r = image ? await p.ai.chat(text, new File([image], 'food.jpg', { type: img.mime }), opts) : await p.ai.chat(text, opts);
+    } catch (e) {
+      if (e && e.name === 'AbortError') throw e;
+      const m = String((e && (e.message || e.code || (e.error && (e.error.message || e.error.code)))) || e || '');
+      const code = /insufficient_funds|402|credit/i.test(m) ? 'credits' : /too_many|429|rate/i.test(m) ? 'rate_limited'
+        : /auth|sign|verification|401|403/i.test(m) ? 'auth' : /too_large|413|bad_request|400/i.test(m) ? 'bad_request' : 'upstream';
+      throw new AIError(code, m);
+    }
+    const c = r && r.message && r.message.content;
+    if (typeof c === 'string') return c;
+    if (Array.isArray(c)) return c.map(x => (x && x.text) || '').join('');
+    return typeof r === 'string' ? r : String((r && r.toString && r.toString()) || '');
+  },
   async anthropic(prompt, img, signal) {
     const content = [];
     if (img) content.push({ type: 'image', source: { type: 'base64', media_type: img.mime, data: img.b64 } });
@@ -185,7 +222,7 @@ async function askJSON(prompt, image) {
   const signal = aiCtl.signal;
   try {
     const img = image ? { mime: image.type || 'image/jpeg', b64: await blobToB64(image) } : null;
-    const text = await CALL[ai.provider](prompt, img, signal);
+    const text = await CALL[ai.provider](prompt, img, signal, image);
     const v = parseLoose(text);
     if (v == null) throw new AIError('invalid_json');
     return v;
@@ -282,10 +319,21 @@ async function finishOpenRouterLogin() {
   } catch (e) { if (tok === aiTok) showMsg('Login didn’t finish', aiErrorText(e) || 'Try again.'); }
   return true;
 }
+function puterReady(s) {
+  s.busy = false; s.key = 'puter'; s.models = PUTER_MODELS.slice(); s.status = 'ok';
+  if (!s.models.some(m => m.id === s.model)) s.model = s.models[0].id;
+  drawSheet();
+}
+function pickPuter() {
+  const s = sheet; s.sel = 'puter'; s.key = ''; s.model = ai.provider === 'puter' ? ai.model : ''; s.models = null; s.status = ''; s.busy = false; drawSheet();
+  // Load the script now so the sign-in popup can open straight from the button tap.
+  puterSignedIn().then(yes => { if (yes && sheet === s && s.sel === 'puter') puterReady(s); });
+}
 function openConnect(sel, key) {
   const same = sel && ai.provider === sel;
   openSheet({ type: 'connect', sel: sel || (ai.provider || ''), key: key || (same || !sel ? ai.key || '' : ''), model: same || !sel ? ai.model || '' : '', models: null, status: '', busy: false });
-  if (sheet.sel && sheet.key) checkKey();
+  if (sheet.sel === 'puter') pickPuter();
+  else if (sheet.sel && sheet.key) checkKey();
 }
 async function checkKey() {
   const s = sheet; if (!s || s.type !== 'connect') return;
@@ -1109,7 +1157,7 @@ const SHEETS = {
     <p class="faq-h">FREQUENTLY ASKED QUESTIONS</p>
     <div class="faq">
       ${qa('Is Plate Count free?', 'Yes. No ads, no subscription, no account. The only possible cost is the AI you connect, and you pay that company directly. Google Gemini’s free tier, OpenRouter’s free models and copy and paste all cost nothing.')}
-      ${qa('Which AI should I choose?', 'For free: Google Gemini (get a key at aistudio.google.com). For one login to many models: OpenRouter. If you already pay for ChatGPT, Gemini or Claude, copy and paste uses that subscription.')}
+      ${qa('Which AI should I choose?', 'Free: Puter is the easiest, just sign in with a free account. Google Gemini (free key from aistudio.google.com) and OpenRouter’s free models also cost nothing, with daily limits. Paid: OpenAI and Anthropic keys, billed per use by those companies. If you already pay for ChatGPT, Gemini or Claude, “Copy and paste” uses that subscription.')}
       ${qa('Can I use my ChatGPT Plus, Google AI or Claude subscription?', 'Those subscriptions can’t be connected with a key; companies bill developer keys separately. Use “Copy and paste” to run the estimate in your own AI app. Claude doesn’t let other apps use a Claude subscription, so with Claude use “Copy and paste” or an Anthropic API key. “Sign in with ChatGPT” is coming once OpenAI approves the app.')}
       ${qa('How accurate are the photo estimates?', 'Usually within 20–30%, the same as paid apps. Portion size and hidden oil are the hard parts, so check the grams and use the portion buttons. Barcodes and nutrition labels are the most accurate.')}
       ${qa('A barcode wasn’t found', 'Barcodes are looked up in Open Food Facts, a free community database. If a product is missing, take one photo of its nutrition label: the AI reads it and the app remembers the barcode from then on.')}
@@ -1135,11 +1183,21 @@ const SHEETS = {
     return `<h2 id="sheetTitle">Choose your AI</h2>
     <p>Plate Count uses an AI to estimate calories from photos and descriptions. You choose which one, and you pay it directly or use its free tier. Your key stays on this phone and is sent only to that AI.</p>
     <div class="providers">
-      ${['openrouter', 'gemini', 'openai', 'anthropic'].map(card).join('')}
+      <p class="prov-h">Free</p>
+      ${['puter', 'gemini', 'openrouter'].map(card).join('')}
+      <p class="prov-h">Paid, billed per use</p>
+      ${['openai', 'anthropic'].map(card).join('')}
+      <p class="prov-h">Coming soon</p>
       <button class="prov" disabled><span class="pi">C</span><span class="pt"><b>Sign in with ChatGPT</b><small>Use your ChatGPT Plus or Pro plan. Coming once OpenAI approves this app.</small></span><span class="tag">Soon</span></button>
-      <a class="prov" href="${CLAUDE_PAGE}" target="_blank" rel="noopener"><span class="pi">✳</span><span class="pt"><b>Claude subscription</b><small>Opens the Claude version of Plate Count, which runs on your Claude plan. Its log is kept separately.</small></span></a>
     </div>
-    ${s.sel ? `<div class="keybox">
+    ${s.sel === 'puter' ? `<div class="keybox">
+      <p style="margin:0 0 10px">Puter runs the AI for you on your own free Puter account. Your photos and descriptions go to Puter and the AI model it uses, and nowhere else.</p>
+      ${ok ? '' : `<button class="btn primary" style="width:100%" data-act="puterLogin" ${s.busy ? 'disabled' : ''}>${s.busy ? 'Opening…' : 'Sign in with Puter'}</button>`}
+      ${s.status && s.status !== 'ok' ? `<p class="status-bad" style="margin:10px 0 0">${esc(s.status)}</p>` : ''}
+      ${ok ? `<p class="status-ok" style="margin:0 0 8px">Signed in to Puter.</p>
+        <label class="lbl" for="c-model">Model</label>
+        <select class="in" id="c-model" data-f="model">${s.models.map(m => `<option value="${esc(m.id)}" ${m.id === s.model ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select>` : ''}
+    </div>` : s.sel ? `<div class="keybox">
       ${s.sel === 'openrouter' ? `<button class="btn primary" style="width:100%" data-act="orLogin">Log in with OpenRouter</button><p style="margin:12px 0 8px">Or paste an OpenRouter key:</p>` : `<p style="margin:0 0 8px">Paste your ${esc(P.name)} API key. <a href="${P.keyUrl}" target="_blank" rel="noopener">Get a key</a></p>`}
       <label class="sr" for="c-key">API key</label>
       <input class="in" id="c-key" data-f="key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(s.key || '')}" placeholder="Paste key">
@@ -1447,7 +1505,20 @@ Reply with only JSON: {"headline":"one encouraging sentence","why":["up to 3 sho
 
   help() { openSheet({ type: 'help' }); },
   connect() { openConnect(); },
-  pickProv(b) { const p = b.dataset.p; sheet.sel = p; sheet.key = ai.provider === p ? ai.key : ''; sheet.model = ai.provider === p ? ai.model : ''; sheet.models = null; sheet.status = ''; drawSheet(); if (sheet.key) checkKey(); },
+  async puterLogin() {
+    const s = sheet; if (!s || s.type !== 'connect') return;
+    s.busy = true; s.status = ''; drawSheet();
+    try {
+      const p = window.puter || await loadPuter();
+      if (!(await p.auth.isSignedIn())) await p.auth.signIn();
+      if (sheet !== s) return;
+      puterReady(s);
+    } catch (e) {
+      if (sheet !== s) return;
+      s.busy = false; s.status = e instanceof AIError ? 'Couldn’t load Puter. Check your connection and try again.' : 'The Puter sign-in didn’t finish. Try again.'; drawSheet();
+    }
+  },
+  pickProv(b) { const p = b.dataset.p; if (p === 'puter') return pickPuter(); sheet.sel = p; sheet.key = ai.provider === p ? ai.key : ''; sheet.model = ai.provider === p ? ai.model : ''; sheet.models = null; sheet.status = ''; drawSheet(); if (sheet.key) checkKey(); },
   orLogin() { startOpenRouterLogin().catch(() => toast('Couldn’t start the login here. Paste a key instead.')); },
   checkKey() { checkKey(); },
   useAI() {
@@ -1456,7 +1527,7 @@ Reply with only JSON: {"headline":"one encouraging sentence","why":["up to 3 sho
     closeSheet(); toast('Connected to ' + PROVIDERS[ai.provider].name); maybeAskProfile();
   },
   skipConnect() { if (!aiReady()) { try { localStorage.setItem('platecount.skipConnect', '1'); } catch (e) {} } closeSheet(); maybeAskProfile(); },
-  disconnect() { ai = {}; saveAIConfig(); try { localStorage.removeItem('platecount.skipConnect'); } catch (e) {} closeSheet(); toast('AI disconnected. Your key was removed from this phone.'); },
+  disconnect() { if (ai.provider === 'puter' && window.puter && window.puter.auth) { try { window.puter.auth.signOut(); } catch (e) {} } ai = {}; saveAIConfig(); try { localStorage.removeItem('platecount.skipConnect'); } catch (e) {} closeSheet(); toast('AI disconnected. Your key was removed from this phone.'); },
   scan() { openScanner(); },
   closeScan() { closeScanner(); },
   typeCode() { closeScanner(); openSheet({ type: 'barcodeFail', prep: null, code: '', typed: true }); },
@@ -1801,7 +1872,7 @@ initStore();
   else if (!handled) maybeAskProfile(500);
 })();
 /* ---------- updates: pick up new versions without the user doing anything ---------- */
-const APP_VERSION = '14';
+const APP_VERSION = '15';
 $('#appVer').textContent = 'Version ' + APP_VERSION;
 if ('serviceWorker' in navigator) {
   const hadController = !!navigator.serviceWorker.controller;
