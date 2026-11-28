@@ -1,5 +1,7 @@
 // Russian, keyed by the English text of each row.
-window.PC_RU = {"Free":"Бесплатно",
+window.PC_RU = {"You’ve used today’s free requests on {0}. Try again tomorrow, or switch to Puter under the AI button, which is also free.":"Вы израсходовали сегодняшние бесплатные запросы в {0}. Попробуйте завтра или переключитесь на Puter через кнопку ИИ — он тоже бесплатный.",
+"{0}’s free models are busy right now. Wait a minute and try again, or switch to Puter under the AI button, which is also free.":"Бесплатные модели {0} сейчас перегружены. Подождите минуту и попробуйте снова или переключитесь на Puter через кнопку ИИ — он тоже бесплатный.",
+"Free":"Бесплатно",
 "Paid, billed per use":"Платно, по использованию",
 "Coming soon":"Скоро",
 "Free models":"Бесплатные модели",

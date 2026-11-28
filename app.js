@@ -80,6 +80,8 @@ const ANTHROPIC_MODELS = [
   { id: 'claude-haiku-5-5', name: 'Claude Haiku 5.5 · cheapest and fastest' }
 ];
 let ai = loadAI();
+// Earlier versions could save an OpenRouter model that can't answer in text (a music generator or a :batch model). Ask to pick again.
+if (ai.provider === 'openrouter' && /(:batch$|lyria|veo|image|tts)/.test(String(ai.model || '').replace(/^[^/]+\//, ''))) { ai.model = ''; try { localStorage.setItem('platecount.ai', JSON.stringify(ai)); } catch (e) {} }
 function loadAI() { try { return JSON.parse(localStorage.getItem(AI_KEY) || 'null') || {}; } catch (e) { return {}; } }
 function saveAIConfig() { try { localStorage.setItem(AI_KEY, JSON.stringify(ai)); } catch (e) {} renderAI(); }
 function aiReady() { return !!(ai.provider && ai.key && ai.model && PROVIDERS[ai.provider]); }
@@ -139,11 +141,20 @@ const CALL = {
   async openrouter(prompt, img, signal) {
     const content = [{ type: 'text', text: prompt }];
     if (img) content.push({ type: 'image_url', image_url: { url: `data:${img.mime};base64,${img.b64}` } });
-    return chatText(await httpJSON('https://openrouter.ai/api/v1/chat/completions', {
-      method: 'POST', signal,
-      headers: { Authorization: 'Bearer ' + ai.key, 'Content-Type': 'application/json', 'X-Title': 'Plate Count', 'HTTP-Referer': location.origin },
-      body: JSON.stringify({ model: ai.model, messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content }], max_tokens: 6000 })
-    }));
+    const body = { messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content }], max_tokens: 6000 };
+    // Free models are shared by everyone and often busy: let OpenRouter fall back to the other free models.
+    const fb = (ai.fallbacks || []).filter(m => m && m !== ai.model).slice(0, 2);
+    if (fb.length) body.models = [ai.model, ...fb]; else body.model = ai.model;
+    const req = { method: 'POST', signal, body: JSON.stringify(body),
+      headers: { Authorization: 'Bearer ' + ai.key, 'Content-Type': 'application/json', 'X-Title': 'Plate Count', 'HTTP-Referer': location.origin } };
+    for (let retries = 0; ; retries++) {
+      try { return chatText(await httpJSON('https://openrouter.ai/api/v1/chat/completions', req)); }
+      catch (e) {
+        if (e.code === 'rate_limited' && /per-?day|per day|daily/i.test(e.message || '')) throw new AIError('daily_limit', e.message);
+        if (retries < 2 && (e.code === 'rate_limited' || e.code === 'upstream')) { await waitFor(e.code === 'rate_limited' ? 5000 : 2000 * (retries + 1), signal); continue; }
+        throw e;
+      }
+    }
   },
   async openai(prompt, img, signal) {
     const content = [{ type: 'text', text: prompt }];
@@ -239,7 +250,10 @@ function aiErrorText(e) {
     case 'not_connected': return 'No AI is connected. Tap “Connect AI” at the top.';
     case 'auth': return `${who} didn’t accept your key or login. Reconnect under the AI button at the top.`;
     case 'credits': return `Your ${who} account is out of credits. Add some there, or pick a free model under the AI button.`;
-    case 'rate_limited': return `${who} is busy or you hit a rate limit. Wait a moment, then try again.`;
+    case 'daily_limit': return `You’ve used today’s free requests on ${who}. Try again tomorrow, or switch to Puter under the AI button, which is also free.`;
+    case 'rate_limited':
+      if (ai.provider === 'openrouter' && /:free$/.test(ai.model || '')) return `${who}’s free models are busy right now. Wait a minute and try again, or switch to Puter under the AI button, which is also free.`;
+      return `${who} is busy or you hit a rate limit. Wait a moment, then try again.`;
     case 'refused': return 'The AI declined this one. Try a clearer photo of just the food.';
     case 'invalid_json': return 'The answer came back in the wrong format. Try again, or pick a different model under the AI button.';
     case 'bad_request': return 'The AI rejected the request' + (e.message ? `: ${String(e.message).slice(0, 160)}` : '.') + ' Try a different model under the AI button.';
@@ -256,15 +270,20 @@ function verCmp(a, b) {
 }
 async function listModels(provider, key) {
   if (provider === 'openrouter') {
-    await httpJSON('https://openrouter.ai/api/v1/key', { headers: { Authorization: 'Bearer ' + key } });
+    const k = await httpJSON('https://openrouter.ai/api/v1/key', { headers: { Authorization: 'Bearer ' + key } });
+    const freeOnly = !!(k && k.data && k.data.is_free_tier);
     const b = await httpJSON('https://openrouter.ai/api/v1/models');
-    return (b.data || []).filter(m => {
-      const mods = (m.architecture && m.architecture.input_modalities) || [];
-      return mods.includes('image') && /^(google|openai|anthropic|meta-llama|mistralai|x-ai|qwen)\//.test(m.id) && !/(audio|image-preview|search|research|tts)/.test(m.id);
+    const list = (b.data || []).filter(m => {
+      const arch = m.architecture || {}, mods = arch.input_modalities || [], out = arch.output_modalities || ['text'];
+      // Only models that read photos and answer in plain text: no music, image or speech generators, and no delayed :batch versions.
+      return mods.includes('image') && mods.includes('text') && out.length === 1 && out[0] === 'text'
+        && /^(google|openai|anthropic|meta-llama|mistralai|x-ai|qwen)\//.test(m.id) && !/(:batch$|audio|image|lyria|veo|search|research|tts)/.test(m.id.replace(/^[^/]+\//, ''));
     }).map(m => {
       const free = /:free$/.test(m.id) || (m.pricing && Number(m.pricing.prompt) === 0 && Number(m.pricing.completion) === 0);
       return { id: m.id, name: (m.name || m.id) + (free ? ' · free' : ''), free, created: m.created || 0 };
     }).sort((a, b) => (b.free - a.free) || (b.created - a.created)).slice(0, 80);
+    list.freeOnly = freeOnly;
+    return list;
   }
   if (provider === 'openai') {
     const b = await httpJSON('https://api.openai.com/v1/models', { headers: { Authorization: 'Bearer ' + key } });
@@ -283,6 +302,12 @@ async function listModels(provider, key) {
   return [];
 }
 function pickDefault(provider, models) {
+  // An OpenRouter account without credits can only use free models.
+  if (provider === 'openrouter' && models.freeOnly) {
+    const free = models.filter(m => m.free).map(m => m.id);
+    const best = free.find(i => /^google\/gem(ini|ma)/.test(i)) || free[0];
+    if (best) return best;
+  }
   const ids = models.map(m => m.id);
   const prefs = {
     openrouter: [/^google\/gemini-[\d.]+-flash$/, /^openai\/gpt-[\d.]+-mini$/, /^anthropic\/claude-.*haiku/],
@@ -1523,7 +1548,9 @@ Reply with only JSON: {"headline":"one encouraging sentence","why":["up to 3 sho
   checkKey() { checkKey(); },
   useAI() {
     if (!sheet.model) return toast('Pick a model.');
-    ai = { provider: sheet.sel, key: sheet.key.trim(), model: sheet.model }; saveAIConfig();
+    ai = { provider: sheet.sel, key: sheet.key.trim(), model: sheet.model };
+    if (ai.provider === 'openrouter' && sheet.models && /:free$/.test(ai.model)) ai.fallbacks = sheet.models.filter(m => m.free && m.id !== ai.model).map(m => m.id).slice(0, 2);
+    saveAIConfig();
     closeSheet(); toast('Connected to ' + PROVIDERS[ai.provider].name); maybeAskProfile();
   },
   skipConnect() { if (!aiReady()) { try { localStorage.setItem('platecount.skipConnect', '1'); } catch (e) {} } closeSheet(); maybeAskProfile(); },
@@ -1872,7 +1899,7 @@ initStore();
   else if (!handled) maybeAskProfile(500);
 })();
 /* ---------- updates: pick up new versions without the user doing anything ---------- */
-const APP_VERSION = '15';
+const APP_VERSION = '16';
 $('#appVer').textContent = 'Version ' + APP_VERSION;
 if ('serviceWorker' in navigator) {
   const hadController = !!navigator.serviceWorker.controller;
