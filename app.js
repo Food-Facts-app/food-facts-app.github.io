@@ -103,6 +103,19 @@ function chatText(b) {
   if (m.refusal) throw new AIError('refused');
   return '';
 }
+function geminiThinking(model) {
+  const m = String(model || '').toLowerCase();
+  if (/^gemini-2\.5-pro/.test(m)) return { thinkingBudget: 128 }; // 2.5 Pro can't turn thinking off; 128 is its minimum
+  if (/^gemini-2\.5/.test(m)) return { thinkingBudget: 0 };
+  if (/^gemini-[3-9]/.test(m) || /latest$/.test(m)) return { thinkingLevel: 'low' };
+  return null; // 2.0 and older don't think
+}
+function waitFor(ms, signal) {
+  return new Promise((res, rej) => {
+    const t = setTimeout(res, ms);
+    if (signal) signal.addEventListener('abort', () => { clearTimeout(t); rej(new DOMException('Aborted', 'AbortError')); }, { once: true });
+  });
+}
 const SYSTEM = 'You are the nutrition estimation engine inside a calorie-tracking app. Always answer with a single JSON value and nothing else.';
 const CALL = {
   async openrouter(prompt, img, signal) {
@@ -126,10 +139,28 @@ const CALL = {
   async gemini(prompt, img, signal) {
     const parts = [{ text: prompt }];
     if (img) parts.push({ inline_data: { mime_type: img.mime, data: img.b64 } });
-    const b = await httpJSON(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(ai.model)}:generateContent?key=${encodeURIComponent(ai.key)}`, {
-      method: 'POST', signal, headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ systemInstruction: { parts: [{ text: SYSTEM }] }, contents: [{ role: 'user', parts }], generationConfig: { responseMimeType: 'application/json' } })
-    });
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(ai.model)}:generateContent?key=${encodeURIComponent(ai.key)}`;
+    const send = thinking => {
+      const generationConfig = { responseMimeType: 'application/json' };
+      if (thinking) generationConfig.thinkingConfig = thinking;
+      return httpJSON(url, { method: 'POST', signal, headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ systemInstruction: { parts: [{ text: SYSTEM }] }, contents: [{ role: 'user', parts }], generationConfig }) });
+    };
+    // Gemini 2.5+ models think before answering by default, which makes a food estimate take 10-40 s. Keep thinking minimal.
+    let thinking = geminiThinking(ai.model), retries = 0, b;
+    while (!b) {
+      try { b = await send(thinking); }
+      catch (e) {
+        // A model that doesn't accept this thinking setting: send again without it.
+        if (e.code === 'bad_request' && thinking && /think/i.test(e.message)) { thinking = null; continue; }
+        // Free-tier models are often briefly overloaded (503) or limited per minute (429). Wait and retry up to twice.
+        const daily = /per ?day|PerDay|limit: ?0/i.test(e.message || '');
+        if (retries < 2 && (e.code === 'upstream' || (e.code === 'rate_limited' && !daily))) {
+          retries++; await waitFor(e.code === 'rate_limited' ? 5000 : 1500 * retries, signal); continue;
+        }
+        throw e;
+      }
+    }
     const c = b && b.candidates && b.candidates[0];
     if (!c || !c.content) throw new AIError('refused', (b && b.promptFeedback && b.promptFeedback.blockReason) || '');
     return (c.content.parts || []).map(p => p.text || '').join('');
@@ -410,7 +441,7 @@ Identify each distinct food and drink. For each, estimate the portion in grams (
 Reply with only JSON: ${ITEM_JSON}
 If the image shows no food, reply {"items":[],"note":"what the photo shows instead"}.`;
 const TEXT_PROMPT = text => `You are a careful nutrition estimator. Someone describes what they ate: """${text.slice(0, 1500)}"""
-Split it into separate foods. Use the amounts and counts they give (if they say "4 plăcinte", that is four pieces: report the total grams and nutrition for all four, and put the count in the name, like "Plăcinte ×4"); where none are given, assume a typical single portion. ${REGIONAL} They may write in any language. Estimate grams (ml for drinks), calories and macros (grams of protein, carbs, fat) for each.
+Split it into separate foods. Use the amounts and counts they give (if they say "4 plăcinte", that is four pieces: report the total grams and nutrition for all four, and put the count in the name, like "Plăcinte ×4"); where none are given, assume a typical single portion. ${REGIONAL} They may write in any language, with misspellings or local names (for example "hamon" means jamón, cured ham). If a word is unclear, pick the most likely food, say so briefly in "assumption", and move on; never deliberate at length. Estimate grams (ml for drinks), calories and macros (grams of protein, carbs, fat) for each.
 Reply with only JSON: ${ITEM_JSON}
 If it describes no food, reply {"items":[],"note":"why"}.`;
 const LABEL_PROMPT = `The image shows a packaged food or drink, ideally its nutrition facts table. Read the values per 100 g (or per 100 ml for drinks). If the label only lists per-serving values, convert them to per 100 using the serving size. If no nutrition table is readable but you recognise the exact product, give typical values for it and set "estimated" to true.
@@ -1079,7 +1110,7 @@ const SHEETS = {
     <div class="faq">
       ${qa('Is Plate Count free?', 'Yes. No ads, no subscription, no account. The only possible cost is the AI you connect, and you pay that company directly. Google Gemini’s free tier, OpenRouter’s free models and copy and paste all cost nothing.')}
       ${qa('Which AI should I choose?', 'For free: Google Gemini (get a key at aistudio.google.com). For one login to many models: OpenRouter. If you already pay for ChatGPT, Gemini or Claude, copy and paste uses that subscription.')}
-      ${qa('Can I use my ChatGPT Plus, Google AI or Claude subscription?', 'Those subscriptions can’t be connected with a key; companies bill developer keys separately. Use “Copy and paste” to run the estimate in your own AI app. Claude subscribers can also use the Claude version of Plate Count (link under the AI button). “Sign in with ChatGPT” is coming once OpenAI approves the app.')}
+      ${qa('Can I use my ChatGPT Plus, Google AI or Claude subscription?', 'Those subscriptions can’t be connected with a key; companies bill developer keys separately. Use “Copy and paste” to run the estimate in your own AI app. Claude doesn’t let other apps use a Claude subscription, so with Claude use “Copy and paste” or an Anthropic API key. “Sign in with ChatGPT” is coming once OpenAI approves the app.')}
       ${qa('How accurate are the photo estimates?', 'Usually within 20–30%, the same as paid apps. Portion size and hidden oil are the hard parts, so check the grams and use the portion buttons. Barcodes and nutrition labels are the most accurate.')}
       ${qa('A barcode wasn’t found', 'Barcodes are looked up in Open Food Facts, a free community database. If a product is missing, take one photo of its nutrition label: the AI reads it and the app remembers the barcode from then on.')}
       ${qa('The camera or barcode scanner won’t open', 'The in-app camera and the scanner need camera access. On iPhone: Settings › Apps › Safari › Camera › Allow, or tap “aA” in the address bar › Website Settings. On Android in Chrome: tap the icon left of the web address › Permissions › Camera › Allow. You can always tap “Take a photo instead”.')}
@@ -1164,7 +1195,7 @@ const SHEETS = {
     ${why ? `<p class="note">${esc(why)}</p>` : ''}
     <div class="sheet-foot"><button class="btn" data-act="close">Cancel</button>${why
       ? '<button class="btn" data-act="connect">Connect AI</button><button class="btn primary" data-act="otherAI" data-kind="text">Copy and paste</button>'
-      : '<button class="btn primary" data-act="estimate">Estimate with ${esc(aiLabel())}</button>'}</div>
+      : `<button class="btn primary" data-act="estimate">Estimate with ${esc(aiLabel())}</button>`}</div>
     ${why ? '' : '<button class="alt-link" data-act="otherAI" data-kind="text">Copy and paste into any AI app instead</button>'}`;
   },
 
@@ -1770,7 +1801,7 @@ initStore();
   else if (!handled) maybeAskProfile(500);
 })();
 /* ---------- updates: pick up new versions without the user doing anything ---------- */
-const APP_VERSION = '13';
+const APP_VERSION = '14';
 $('#appVer').textContent = 'Version ' + APP_VERSION;
 if ('serviceWorker' in navigator) {
   const hadController = !!navigator.serviceWorker.controller;
